@@ -6,20 +6,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const calls = [];
 vi.mock("../src/lib/api.js", () => {
   class ApiError extends Error {
-    constructor(status, detail) { super(detail?.message || "Erreur"); this.status = status; this.code = detail?.code || "error"; }
+    constructor(status, detail) { super(detail?.message || "Erreur"); this.status = status; this.code = detail?.code || "error"; this.retryIn = detail?.retry_in || 0; }
   }
   return {
     ApiError,
     api: vi.fn(async (path, init) => {
       calls.push({ path, size: init.body.size, type: init.headers["Content-Type"] });
       if (globalThis.__apiError) throw globalThis.__apiError;
-      return { language: "fr", duration: 20, segments: globalThis.__segments ?? [{ speaker: "Professeur", text: "Bonjour à tous." }] };
+      return { language: "fr", duration: 20, segments: globalThis.__segments ?? [{ speaker: "", text: "Bonjour à tous." }] };
     }),
   };
 });
 vi.mock("../src/lib/storage.js", () => ({
   drive: { save: vi.fn() },
-  getSettings: vi.fn(async () => ({ recordingConsent: "2026-11-26" })),
+  getSettings: vi.fn(async () => globalThis.__settings ?? { recordingConsent: "2026-12-23", recordingConsentVersion: 2 }),
   saveSettings: vi.fn(),
 }));
 vi.mock("../src/lib/pending.js", () => ({ addPending: vi.fn(() => "p1") }));
@@ -120,5 +120,28 @@ describe("messages", () => {
     expect(outcomeMessage({ ...base, maxLevel: 0 }).kind).toBe("silent-mic");
     expect(outcomeMessage({ ...base, maxLevel: 0.5 }).kind).toBe("no-speech");
     expect(outcomeMessage({ ...base, segments: 3, maxLevel: 0.5 })).toBeNull();
+  });
+});
+
+describe("IA gratuites saturées (Contabo)", () => {
+  it("attend le délai donné par le serveur, sans insister sans fin", async () => {
+    const { retryDelay } = await import("../src/app/record.js");
+    const { ApiError } = await import("../src/lib/api.js");
+    const busy = new ApiError(429, { code: "ai_saturated", retry_in: 90 });
+    expect(retryDelay(busy, 0)).toBe(90_000);
+    expect(retryDelay(new ApiError(429, { code: "ai_saturated", retry_in: 7200 }), 0)).toBe(180_000);
+    expect(retryDelay(busy, 5)).toBeNull();
+    expect(retryDelay(new ApiError(400, { code: "bad_audio" }), 0)).toBeNull();
+    expect(retryDelay(new TypeError("réseau"), 1)).toBe(6000);
+  });
+
+  it("redemande l'accord quand le destinataire du son a changé", async () => {
+    globalThis.__settings = { recordingConsent: "2026-11-26" };
+    const { render } = await import("../src/app/record.js");
+    const view = document.createElement("div");
+    await render({ view, go: () => {}, refreshQuota: () => {} });
+    globalThis.__settings = undefined;
+    expect(view.querySelector(".rec-button")).toBeNull();
+    expect(view.textContent).toContain("Groq");
   });
 });

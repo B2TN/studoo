@@ -14,7 +14,7 @@
    ▼
  API FastAPI (Python, fonctions Vercel)          API Node (fonction Vercel)
    ├── /api/auth/*   échange du code OAuth          └── /api/pronote/*  (Pawnote)
-   ├── /api/ai/*     IA : Azure AI Speech / Azure OpenAI (clés cachées)
+   ├── /api/ai/*     IA : LiteLLM (clés des fournisseurs cachées)
    ├── /api/ent/*    ENT étudiants (CAS → ADE…)
    ├── /api/events   analytics maison (sans cookie)
    └── /api/admin/*  réservé à ADMIN_EMAILS
@@ -40,37 +40,35 @@ les clés d'IA, valider les données et compter les visites.
 - Passage en public : vérification de marque Google (gratuite, quelques jours) — il faut une page d'accueil, RGPD et CGU en ligne (prévues).
 - `drive.file` ne permet pas de parcourir les fichiers déjà présents dans le Drive : on importe depuis l'appareil (le fichier devient alors « créé par l'appli »).
 
-## 3. IA : les outils de Studoo sur Microsoft Azure (itération 6)
+## 3. IA : LiteLLM et modèles open source (Contabo)
 
-**Par défaut, aucune donnée ne part chez Google.** Tout passe par les services Azure de Studoo
-(crédit Azure for Students, région Italy North), ou par des modèles open source sur notre serveur de tâches.
+**Par défaut, aucune donnée ne part chez Google, et rien n'est payant.** Studoo ne parle qu'à LiteLLM, sur le serveur.
 
-| Usage | Où ça tourne | Remarque |
+| Usage | Où ça tourne | Quand le quota gratuit est épuisé |
 |---|---|---|
-| Transcription + rôles (tranches de 5 min) | **Azure AI Speech** « fast transcription » (`studoo-voix`, F0) | Diarisation : la voix qui parle le plus = « Professeur ». Audio effacé même en cas d'échec. |
-| Estimation du cours, titre automatique | **Azure OpenAI** GPT-4.1 mini, depuis l'API Vercel | Petite requête texte (`services/ai.py`). |
-| Fiches | Azure OpenAI GPT-4.1 mini, depuis l'API Vercel | JSON structuré, rendu dans le style cahier. |
-| Lecture des PDF scannés importés | Azure OpenAI GPT-4.1 mini (vision) | Pages réduites dans le navigateur. |
-| Lecture des photos de cours numérisées | **Qwen3-VL** (open source) sur le serveur de tâches | Rien ne sort de notre serveur. |
-| Scripts de podcast / vidéo, feuilles d'exercices, corrections de copies | Serveur de tâches → Azure OpenAI (repli : Qwen3-4B local) | Voir [AZURE.md](AZURE.md). |
-| Voix | Azure AI Speech (Vivienne + Henri ; Denise en secours ; voix locales sinon) | Signalé à l'élève si une voix de secours a servi. |
+| Transcription (tranches de 5 min) | `studoo-transcription` (Groq Whisper) | Whisper sur le serveur de tâches. Personne n'est identifié dans le texte. |
+| Rangement, titres, fiches | `studoo-texte` : Groq → Cloudflare → OpenRouter | Message clair avec le délai avant de réessayer. |
+| Lecture des PDF scannés | `studoo-vision` (Groq) | Message clair. |
+| Photos de cours et copies | `studoo-vision`, depuis le serveur de tâches | Qwen3-VL sur le serveur (lent, signalé à l'élève). |
+| Podcasts, vidéos, exercices, corrections | `studoo-texte`, section par section | La tâche attend (5 min à 1 h) puis reprend à la section manquante. |
+| Voix | Kokoro et Piper, sur le serveur | Sans objet. |
 
-**Gemini, en option personnelle.** Il n'y a plus de clé Gemini du site. Un élève peut enregistrer
-**sa** clé dans les réglages (vérifiée auprès de Google, chiffrée par Fernet avec une clé dérivée de
-`SESSION_SECRET` et liée à son compte, jamais renvoyée au navigateur ni écrite dans un journal). Des cases
-apparaissent alors, **toutes décochées** : transcription, rangement, fiches, exercices/corrections,
-lecture des photos, podcasts, vidéos. Pour une case cochée, l'API (ou le serveur de tâches, via la tâche
-chiffrée) appelle Gemini avec sa clé en premier, puis repasse sur Azure si Gemini échoue. Avant la saisie,
-la page explique ce qui part chez Google pour chaque fonctionnalité.
+**Règles.** Un cours long est découpé en sections pour rester sous la limite par minute de Groq. Un refus (429) est réessayé
+en respectant `Retry-After`, 4 fois au plus. Avant l'envoi, les e-mails, numéros de téléphone français et le nom complet
+de l'élève sont retirés du texte (`services/litellm.py`).
 
-**Quotas.** `QUOTA_LITE_PER_DAY` / `QUOTA_FLASH_PER_DAY` (partagés) et `QUOTA_USER_PER_DAY` (par élève)
-protègent le crédit Azure. Les demandes faites avec la clé Gemini d'un élève ne consomment pas ces quotas.
+**Gemini, en option personnelle.** Un élève peut enregistrer **sa** clé dans les réglages (chiffrée, jamais renvoyée au
+navigateur ni écrite dans un journal), puis cocher des usages, **tous décochés** au départ. Pour une case cochée,
+Gemini passe en premier, puis les outils de Studoo si Gemini échoue.
+
+**Quotas.** `QUOTA_LITE_PER_DAY` / `QUOTA_FLASH_PER_DAY` (partagés), `QUOTA_USER_PER_DAY`, `QUOTA_JOBS_PER_DAY` et
+`QUOTA_SITE_JOBS_PER_DAY` protègent les offres gratuites. La clé Gemini d'un élève ne les consomme pas pour les demandes en direct.
 
 ## 4. Fonctionnalités : comment, et ce qui est réaliste
 
 ### 4.1 Transcription
 Micro → `MediaRecorder` (Opus, ~1 Mo / 5 min) → tranche envoyée à `/api/ai/transcribe` →
-Azure AI Speech → texte renvoyé → **l'audio est effacé de la mémoire** (jamais écrit sur disque, ni Drive,
+Whisper → texte renvoyé → **l'audio est effacé de la mémoire** (jamais écrit sur disque, ni Drive,
 ni serveur). Texte affiché au fil du cours (~1 min de décalage). Durée max : 2 h.
 Consentement : engagement accepté une fois, puis rappel discret.
 Ensuite : page de confirmation (cours/chapitre estimés, titre auto).
@@ -80,23 +78,23 @@ Traitement d'image **écrit à la main en JavaScript** (`frontend/src/lib/scan-c
 au lieu d'OpenCV.js qui pèse ~10 Mo) : détection de la feuille (seuil d'Otsu + plus grande zone claire),
 coins ajustables à la main, redressement par homographie, suppression des ombres (normalisation de
 l'éclairage) et contraste. PDF assemblé avec **pdf-lib**. La photo ne quitte jamais l'appareil
-(seule une copie réduite part vers le serveur de tâches de Studoo, où Qwen3-VL lit le texte).
+(seule une copie réduite est envoyée à l'IA de vision, ou lue par Qwen3-VL sur le serveur si elle est saturée).
 
 ### 4.3 Fiches
-Azure OpenAI (GPT-4.1 mini) produit un JSON structuré (titres, définitions, encadrés, schémas simples), rendu par le
+L'IA d'écriture produit un JSON structuré (titres, définitions, encadrés, schémas simples), rendu par le
 site dans le style cahier. Fichier `.fiche.json` sur Drive + bouton « Exporter en PDF »
 (impression navigateur avec feuille de style dédiée).
 
 ### 4.4 Podcasts (10 / 20 / 30 min)
-Le serveur de tâches fait écrire un dialogue à deux voix par Azure OpenAI, **uniquement à partir des
-cours sélectionnés**, puis le fait lire par Azure AI Speech (Vivienne + Henri) et range le MP3 dans le Drive.
-Détails : [AZURE.md](AZURE.md).
+Le serveur de tâches fait écrire un dialogue à deux voix par section, **uniquement à partir des
+cours sélectionnés**, puis le fait lire par des voix locales (Kokoro et Piper) et range le MP3 dans le Drive.
+Détails : [CONTABO.md](CONTABO.md).
 
 ### 4.5 Vidéos explicatives (≈2 / 10 / 30 min)
 Pas de vidéo IA « réelle » (Veo est payant). Alternative gratuite : **diaporama animé dessiné à
-la main + voix**. Azure OpenAI écrit le script et les diapos (serveur de tâches) ; le navigateur dessine chaque diapo sur un
+la main + voix**. L'IA écrit le script et les diapos (serveur de tâches) ; le navigateur dessine chaque diapo sur un
 `<canvas>` et encode un **MP4** (WebCodecs + `mp4-muxer`), plus vite que le temps réel sur un
-ordinateur récent (plus lent sur téléphone). Voix : Azure AI Speech (Vivienne).
+ordinateur récent (plus lent sur téléphone). Voix : Kokoro, sur le serveur.
 
 ### 4.6 Emploi du temps
 | Méthode | Réalisme |
@@ -130,11 +128,11 @@ Adresse : `<nom>.vercel.app` (personnalisable gratuitement).
 - HTTPS forcé (Vercel + en-tête HSTS), en-têtes CSP, `X-Content-Type-Options`, etc.
 - Toutes les entrées validées côté serveur (Pydantic), tailles maximales imposées.
 - Anti-spam : limitation de débit par utilisateur/IP, champ « pot de miel » sur les formulaires.
-- Clés (Azure, secret OAuth, clé de chiffrement) uniquement dans les variables d'environnement Vercel et du serveur de tâches ; aucune clé Gemini du site.
+- Clés (LiteLLM, secret OAuth, clé de chiffrement) uniquement dans les variables d'environnement de l'API et du serveur de tâches ; aucune clé Gemini du site.
 
 ## 7. Ce que TU devras faire (je te guiderai pas à pas)
 1. Créer un projet Google Cloud, l'écran de consentement OAuth et un identifiant client Web.
-2. Créer les ressources Azure (AI Speech, Azure OpenAI) : voir [AZURE.md](AZURE.md).
+2. Installer LiteLLM et le serveur de tâches : voir [CONTABO.md](CONTABO.md).
 3. Créer un compte Vercel (connexion avec GitHub) et une base Neon.
 4. Ajouter les variables d'environnement.
 

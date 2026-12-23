@@ -1,5 +1,5 @@
 # Construit l'image du serveur de tâches et la publie (gratuitement) sur ghcr.io.
-# Azure Container Apps la télécharge à chaque exécution : aucun registre payant n'est nécessaire.
+# Le serveur Contabo peut la télécharger au lieu de la construire : aucun registre payant n'est nécessaire.
 # L'image ne contient que du code (jamais de clé : voir .dockerignore).
 name: Image du serveur de tâches
 

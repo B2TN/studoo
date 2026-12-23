@@ -1,5 +1,8 @@
 # Ouvrir Studoo à tout le monde : étapes manuelles (itération 7)
 
+> Ce guide concerne le site public actuel (Vercel et Azure), qui tourne avec la branche `main`. Installation sur Contabo :
+> [CONTABO.md](CONTABO.md). Après la bascule, les clés Azure sont à révoquer.
+
 Tout ce qui pouvait être fait dans le code l'est. Restent les actions dans des consoles en ligne, que **toi seul**
 peux faire. Suis-les **dans cet ordre**. Coût total : **0 €** (un nom de domaine, environ 7 à 15 €/an, seulement si
 Google refuse l'adresse `vercel.app` à l'étape 3).

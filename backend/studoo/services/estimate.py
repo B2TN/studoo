@@ -1,28 +1,29 @@
 """Temps d'attente estimé des générations : une fourchette honnête, pas une fausse précision.
 
-Une tâche = attente du serveur (réveil de la machine Azure + file) + travail.
+Une tâche = attente (file, une tâche à la fois ; pause si les IA gratuites sont saturées) + travail.
 - Le travail dépend de la « taille » de la demande (minutes de podcast/vidéo, pages lues, longueur des cours) :
   on l'exprime en secondes fixes + secondes par unité.
 - Les fourchettes viennent des VRAIES durées des dernières générations du même type (tous élèves confondus,
-  sans aucun contenu : seulement des dates et une taille). Tant qu'il y en a trop peu, on part des mesures
-  faites sur Azure le 26/11/2026.
+  sans aucun contenu : seulement des dates et une taille). Tant qu'il y en a trop peu, on part des ordres
+  de grandeur ci-dessous.
 - Pendant le travail, l'estimation est corrigée avec la progression réelle ; si c'est plus long que prévu,
   on le dit (« late ») et on recalcule à partir de la vitesse observée.
 """
 from datetime import datetime
 
 # (secondes fixes, secondes par unité) pour le bas et le haut de la fourchette.
-# Mesures du 26/11/2026 : vidéo de 2 min ≈ 18 s de travail ; podcast de 10 min ≈ 50 s à 2 min.
+# Voix mesurées le 23/12/2026 sur un PC : 1 min de dialogue en ≈ 18 s, 1 min de voix seule en ≈ 27 s. Le reste (écriture
+# par les IA gratuites, processeur de Contabo plus lent) est estimé large : l'historique réel prend vite le relais.
 PRIORS = {
-    "podcast": ((20, 3), (40, 10)),      # unité : minute de podcast demandée
-    "video": ((10, 3), (30, 8)),         # unité : minute de vidéo
-    "fiche": ((10, 0.5), (30, 2)),       # unité : 1 000 caractères de cours
-    "exercices": ((15, 0.5), (45, 2)),   # unité : 1 000 caractères de cours
-    "correction": ((15, 5), (40, 15)),   # unité : photo de copie
-    "ocr": ((20, 30), (60, 120)),        # unité : page (lecteur open source sur le processeur du serveur)
+    "podcast": ((45, 25), (120, 70)),      # unité : minute de podcast demandée
+    "video": ((20, 30), (90, 90)),         # unité : minute de vidéo
+    "fiche": ((10, 1), (60, 10)),       # unité : 1 000 caractères de cours
+    "exercices": ((15, 1), (90, 12)),   # unité : 1 000 caractères de cours
+    "correction": ((15, 8), (90, 40)),   # unité : photo de copie
+    "ocr": ((5, 5), (60, 90)),           # unité : page (IA de vision, ou lecteur local si elle est saturée)
     "timetable": ((15, 0), (90, 0)),     # robot de connexion à l'emploi du temps
 }
-WAKE = (25, 90)       # réveil de la machine Azure + téléchargement de l'image, en secondes
+WAKE = (3, 15)        # le serveur regarde la file toutes les 5 s
 MIN_HISTORY = 3
 
 
@@ -67,7 +68,7 @@ def work_range(m: dict, size: int) -> tuple[float, float]:
     return m["fixed"][0] + m["per"][0] * size, m["fixed"][1] + m["per"][1] * size
 
 
-def estimate(job: dict, m: dict, now: datetime, ahead: int = 0, parallel: int = 3) -> dict | None:
+def estimate(job: dict, m: dict, now: datetime, ahead: int = 0, parallel: int = 1) -> dict | None:
     """Temps restant estimé {low, high} en secondes, `ahead` tâches devant, `late` si plus long que prévu."""
     status = job["status"]
     if status not in {"queued", "running"}:
@@ -77,9 +78,11 @@ def estimate(job: dict, m: dict, now: datetime, ahead: int = 0, parallel: int = 
         waited = max(0.0, _seconds(job["created_at"], now) or 0)
         wake_lo, wake_hi = m["wake"]
         queue_extra = (ahead // max(1, parallel)) * (lo + hi) / 2  # les tâches devant passent par groupes
-        low = max(5.0, wake_lo - waited) + lo + queue_extra
-        high = max(20.0, wake_hi - waited) + hi + queue_extra
-        return {"low": round(low), "high": round(max(high, low + 30)), "ahead": ahead, "late": waited > wake_hi + 120}
+        pause = max(0.0, _seconds(now, job.get("locked_until")) or 0)  # reportée : quota des IA gratuites épuisé
+        low = max(5.0, wake_lo - waited, pause) + lo + queue_extra
+        high = max(20.0, wake_hi - waited, pause) + hi + queue_extra
+        return {"low": round(low), "high": round(max(high, low + 30)), "ahead": ahead,
+                "late": not ahead and not pause and waited > wake_hi + 120}
     elapsed = max(0.0, _seconds(job.get("started_at") or job["created_at"], now) or 0)
     progress = max(0, min(99, job.get("progress") or 0))
     low, high = lo - elapsed, hi - elapsed

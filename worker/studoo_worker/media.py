@@ -41,9 +41,9 @@ def font(kind: str, size: int):
     return ImageFont.truetype(str(path), size)
 
 
-# Tous les morceaux de voix sont en MP3 24 kHz mono 96 kbit/s constant (comme Azure) :
+# Tous les morceaux de voix sont en MP3 24 kHz mono 96 kbit/s constant :
 # on peut les mettre bout à bout sans réencoder, et la durée se déduit de la taille.
-# Sans en-tête (Xing/ID3) : seulement des trames de son, comme Azure, pour que taille ÷ débit = durée exacte.
+# Sans en-tête (Xing/ID3) : seulement des trames de son, pour que taille ÷ débit = durée exacte.
 MP3_ARGS = ["-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "96k", "-write_xing", "0", "-id3v2_version", "0"]
 MP3_BYTES_PER_SECOND = 96_000 / 8
 

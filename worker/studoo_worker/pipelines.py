@@ -1,11 +1,21 @@
-"""Les traitements eux-mêmes : podcast, vidéo, fiche, lecture de copie (OCR)."""
+"""Les traitements eux-mêmes : podcast, vidéo, fiche, lecture de copie (OCR).
+
+Tout texte long est écrit par SECTIONS courtes (studoo.services.sections : quota gratuit par minute), et chaque section
+finie est gardée (queue.step) : une saturation ou une panne ne fait jamais tout recommencer.
+"""
 import json
 import re
 
+from studoo.services import sections
 from studoo.services.schemas import Fiche, PodcastScript, VideoScript
 
-from . import drive, exercises, media, voices, writer
-from .llm import sources_prompt
+from . import drive, exercises, media, queue, voices, writer
+from .ocr import NOTICE_LOCAL, read_pages
+
+WORDS_PER_MINUTE = 130   # débit des voix locales, pauses comprises (mesuré, voir docs/CONTABO.md)
+PODCAST_WORDS = 500      # par section : ≈ 3 min 20 à l'oral, ≈ 1 500 jetons de réponse
+SLIDES_PER_SECTION = 6
+FICHE_SECTIONS = 12
 
 
 class Cancelled(Exception):
@@ -17,7 +27,7 @@ def _safe(name: str, max_len: int = 80) -> str:
 
 
 def _podcast_schema(min_lines: int) -> dict:
-    """Schéma du script avec un nombre minimal de répliques : les petits modèles écrivent sinon trop court."""
+    """Schéma du script avec un nombre minimal de répliques : les modèles écrivent sinon trop court."""
     schema = PodcastScript.model_json_schema()
     schema["properties"]["lines"]["minItems"] = min_lines
     return schema
@@ -31,49 +41,65 @@ def _video_schema(n: int, min_chars: int) -> dict:
     return schema
 
 
+def _slices(payload: dict, n: int) -> list[str]:
+    texts, cut = sections.slices(payload["sources"], n)
+    if cut:
+        payload["notice"] = sections.CUT_NOTICE
+    return ["DOCUMENTS DE COURS (seule source autorisée) :\n\n" + t + "\n\n" for t in texts]
+
+
+def _where(part: int, parts: int, same: bool) -> str:
+    """Rappelle à l'IA quelle partie des cours traiter (chaque demande est indépendante)."""
+    if parts == 1:
+        return ""
+    if same:  # cours court : chaque section reçoit tout le cours
+        return f"Partie {part + 1} sur {parts} : traite seulement la {part + 1}e part (sur {parts}) des notions, dans l'ordre du cours.\n"
+    return f"Partie {part + 1} sur {parts} : l'extrait ci-dessus est cette partie du cours, traite-le entièrement.\n"
+
+
+def _words(lines: list[dict]) -> int:
+    return sum(len(line["text"].split()) for line in lines)
+
+
 def podcast(payload: dict, report) -> tuple:
     minutes = int(payload["options"].get("minutes", 10))
-    key = payload.get("gemini_key", "")
-    target = minutes * 60
-    parts = max(1, minutes // 10)  # une partie de script par tranche de 10 min (≈ 1 500 mots)
+    key, name = payload.get("gemini_key", ""), payload.get("name", "")
+    target = minutes * WORDS_PER_MINUTE
+    parts = max(1, round(target / PODCAST_WORDS))
+    texts = _slices(payload, parts)
     title, lines = "", []
-    for part in range(parts):
-        report(5 + 40 * part / parts, f"Écriture du script par l'IA ({part + 1}/{parts})" if parts > 1 else "Écriture du script par l'IA")
-        context = ""
-        if lines:
-            tail = "\n".join(f"{line['speaker']}: {line['text']}" for line in lines[-4:])
-            context = f"Ceci est la SUITE du podcast. Dernières répliques :\n{tail}\nContinue sans refaire d'introduction ni de salutations.\n"
-        if parts > 1:
-            context += f"Partie {part + 1} sur {parts} : traite la {'première' if part == 0 else 'suite de la'} partie des notions du cours, dans l'ordre.\n"
-        context += ("Termine par un récapitulatif des points clés et une phrase de fin.\n" if part == parts - 1
-                    else "Ne conclus pas encore : la suite arrive.\n")
-        # Les cours d'abord (identiques à chaque partie), puis la consigne.
-        script = writer.write(
-            sources_prompt(payload["sources"]) + "\n\n"
-            "Écris le script d'un podcast éducatif à deux voix (A et B) qui explique ces cours.\n"
-            f"Longueur de cette partie : environ 1 500 mots (10 minutes à l'oral), au moins 30 répliques.\n{context}"
+
+    def section(part: int, brief: str, words: int) -> dict:
+        tail = "\n".join(f"{line['speaker']}: {line['text']}" for line in lines[-4:])
+        suite = (f"Ceci est la SUITE du podcast. Dernières répliques :\n{tail}\n"
+                 "Continue sans refaire d'introduction ni de salutations.\n") if lines else ""
+        # Les cours d'abord, puis la consigne.
+        return queue.step(payload, f"script{part}", lambda: writer.write(
+            texts[part % parts] + "Écris le script d'un podcast éducatif à deux voix (A et B) qui explique ces cours.\n"
+            f"Longueur de cette partie : environ {words} mots, au moins {max(4, words // 50)} répliques.\n{suite}{brief}"
             "A et B sont deux élèves passionnés et complices : ils se relancent, posent des questions, donnent des "
-            "exemples concrets et chiffrés, reformulent les notions difficiles, avec un ton naturel et vivant "
+            "exemples du cours, reformulent les notions difficiles, avec un ton naturel et vivant "
             "(« Attends, tu veux dire que… ? », « Exactement ! »). Répliques de 1 à 4 phrases, faciles à dire à voix haute : "
             "écris les nombres, symboles et formules en toutes lettres comme on les prononce.",
-            _podcast_schema(30), gemini_key=key, max_tokens=9000, temperature=0.7)
+            _podcast_schema(max(4, words // 50)), gemini_key=key, max_tokens=2500, temperature=0.7, name=name))
+
+    for part in range(parts):
+        report(5 + 40 * part / parts, f"Écriture du script par l'IA ({part + 1}/{parts})")
+        script = section(part, _where(part, parts, texts[0] == texts[-1])
+                         + ("Termine par un récapitulatif des points clés et une phrase de fin.\n" if part == parts - 1
+                            else "Ne conclus pas encore : la suite arrive.\n"), PODCAST_WORDS)
         title = title or re.sub(r"\s*[–—:-]\s*(la )?(dernière|première) partie\s*$", "", script["title"], flags=re.I)
         lines += script["lines"]
+    for bonus in range(parts):  # trop court : des exercices corrigés en plus (au plus une section par section prévue)
+        missing = target - _words(lines)
+        if missing < 0.15 * target:
+            break
+        report(45, "Écriture d'un bonus d'exercices")
+        lines += section(parts + bonus, "Écris un BONUS : des exercices d'application corrigés pas à pas, différents des "
+                         "précédents, puis une phrase de fin.\n", min(PODCAST_WORDS, max(150, missing)))["lines"]
     report(50, "Enregistrement des voix")
-    audio, notice = voices.synthesize([(line["speaker"], line["text"]) for line in lines], gemini_key=key)
-    missing = target - media.seconds(audio)
-    if missing > 0.15 * target:  # trop court : un bonus d'exercices corrigés, une seule fois
-        report(75, "Écriture d'un bonus d'exercices")
-        tail = "\n".join(f"{line['speaker']}: {line['text']}" for line in lines[-3:])
-        bonus = writer.write(
-            sources_prompt(payload["sources"]) + "\n\n"
-            f"Voici la fin d'un podcast à deux voix (A et B) sur ces cours :\n{tail}\n"
-            f"Écris un BONUS d'environ {int(missing / 60 * 150)} mots : des exercices d'application corrigés pas à pas, "
-            "même ton naturel, puis une phrase de fin. Écris les nombres et formules comme on les prononce.",
-            _podcast_schema(6), gemini_key=key, max_tokens=6000, temperature=0.7)
-        report(85, "Enregistrement des voix du bonus")
-        extra, extra_notice = voices.synthesize([(x["speaker"], x["text"]) for x in bonus["lines"]], gemini_key=key)
-        audio, notice = media.join_mp3([audio, extra]), notice or extra_notice
+    audio, notice = voices.synthesize([(line["speaker"], line["text"]) for line in lines], gemini_key=key,
+                                      progress=lambda done: report(50 + 44 * done, "Enregistrement des voix"))
     report(95, "Finitions")
     props = {"minutes": str(round(media.seconds(audio) / 60))}
     if notice:
@@ -89,30 +115,32 @@ def video(payload: dict, report) -> tuple:
     fmt = payload["options"].get("format", "short")
     minutes, slides_n = {"short": (2, 6), "medium": (10, 20), "long": (30, 48)}[fmt]
     key = payload.get("gemini_key", "")
-    words_per_slide = minutes * 150 // slides_n
-    batch = 12
+    words_per_slide = minutes * WORDS_PER_MINUTE // slides_n
+    parts = -(-slides_n // SLIDES_PER_SECTION)
+    texts = _slices(payload, parts)
     title, slides = "", []
-    while len(slides) < slides_n:
-        n = min(batch, slides_n - len(slides))
-        report(5 + 40 * len(slides) / slides_n, f"Écriture des diapos ({len(slides) + 1}-{len(slides) + n} sur {slides_n})")
+    for part in range(parts):
+        n = min(SLIDES_PER_SECTION + 2, -(-(slides_n - len(slides)) // (parts - part)))  # rattrape une section trop courte
+        report(5 + 40 * part / parts, f"Écriture des diapos ({len(slides) + 1}-{len(slides) + n} sur {slides_n})")
         done = "; ".join(s["title"] for s in slides)
         context = f"\nDiapos déjà écrites : {done}. Écris les {n} SUIVANTES, sans répéter.\n" if slides else "\n"
-        if len(slides) + n >= slides_n:
+        context += _where(part, parts, texts[0] == texts[-1])
+        if part == parts - 1:
             context += "La dernière diapo est un récapitulatif.\n"
-        script = writer.write(
-            sources_prompt(payload["sources"]) + "\n\n"
-            "Prépare une vidéo explicative sous forme de diaporama dessiné à la main, commentée par une voix chaleureuse.\n"
+        script = queue.step(payload, f"diapos{part}", lambda: writer.write(
+            texts[part] + "Prépare une vidéo explicative sous forme de diaporama dessiné à la main, commentée par une voix chaleureuse.\n"
             f"Écris EXACTEMENT {n} diapos. Narration d'environ {words_per_slide} mots par diapo : phrases complètes, "
-            "ton vivant de prof sympa, avec un exemple concret ; écris les nombres et formules comme on les prononce. "
+            "ton vivant de prof sympa, avec un exemple du cours ; écris les nombres et formules comme on les prononce. "
             f"Puces très courtes (5 mots max), dans l'ordre où la narration les aborde.{context}",
-            _video_schema(n, words_per_slide * 4), gemini_key=key, max_tokens=400 + n * (words_per_slide * 3 + 150), temperature=0.6)
+            _video_schema(n, words_per_slide * 4), gemini_key=key, max_tokens=400 + n * (words_per_slide * 3 + 150),
+            temperature=0.6, name=payload.get("name", "")))
         title = title or script["title"]
-        new = script["slides"][:n]
-        if not new:
-            break
-        slides += new
+        slides += script["slides"][:n]
+    if not slides:
+        raise writer.WriterError("L'IA n'a pas écrit de diapo : réessaie.")
     report(50, "Enregistrement de la voix")
-    clips = voices.synthesize_groups([[("A", s["narration"])] for s in slides], gemini_key=key)  # Vivienne seule
+    clips = voices.synthesize_groups([[("A", s["narration"])] for s in slides], gemini_key=key,  # une seule voix
+                                     progress=lambda done: report(50 + 35 * done, "Enregistrement de la voix"))
     report(85, "Calage des diapos sur la voix")
     gap = media.silence_mp3(0.7)
     chunks, t = [], 0.0
@@ -121,7 +149,7 @@ def video(payload: dict, report) -> tuple:
         chunks += [clip, gap]
         t = slide["end"] + media.seconds(gap)
     audio = media.join_mp3(chunks)
-    doc = {"version": 1, "title": title, "format": fmt, "voice": "vivienne", "duration": round(t, 2), "slides": slides}
+    doc = {"version": 1, "title": title, "format": fmt, "voice": "studoo", "duration": round(t, 2), "slides": slides}
     if clips.notice:
         doc["voiceNote"] = clips.notice
     data = json.dumps(doc, ensure_ascii=False).encode()
@@ -132,33 +160,23 @@ def video(payload: dict, report) -> tuple:
 
 
 def fiche(payload: dict, report) -> tuple:
-    report(10, "Écriture de la fiche par l'IA")
-    result = writer.write(
-        sources_prompt(payload["sources"]) + "\n\n"
-        "Crée une fiche de révision claire et visuelle : 2 à 6 sections (couleurs de surligneur différentes), "
-        "définitions, formules, listes, exemples, pièges (warning), astuces (tip), et un mini-quiz.\n"
-        f"Cours : {payload.get('course') or 'non précisé'} · Chapitre : {payload.get('chapter') or 'non précisé'}.",
-        Fiche.model_json_schema(), gemini_key=payload.get("gemini_key", ""), max_tokens=5000, temperature=0.4)
+    texts = _slices(payload, sections.needed(payload["sources"], FICHE_SECTIONS))
+    parts = []
+    for i, text in enumerate(texts):
+        report(10 + 80 * i / len(texts), "Écriture de la fiche par l'IA")
+        parts.append(queue.step(payload, f"fiche{i}", lambda: writer.write(
+            sections.fiche_prompt(text, payload.get("course", ""), payload.get("chapter", ""), i, len(texts)),
+            Fiche.model_json_schema(), gemini_key=payload.get("gemini_key", ""), temperature=0.4,
+            name=payload.get("name", ""))))
+    result = sections.merge_fiches(parts)
     data = json.dumps(result, ensure_ascii=False, indent=2).encode()
     return data, f"Fiche — {_safe(result['title'], 70)}.json", "application/json", "fiche", {}
 
 
 def ocr(payload: dict, report) -> tuple[bytes, str, str, str, dict]:
-    from . import ocr as ocr_engine
-    pages = payload["images"]
-    texts = []
-    key = payload.get("gemini_key", "")  # seulement si l'élève a choisi Gemini pour la lecture des photos
-    for i, img in enumerate(pages):
-        report(5 + 85 * i / len(pages), f"Lecture de la page {i + 1}/{len(pages)}")
-        text = ""
-        if key:
-            try:
-                text = writer.write(ocr_engine.PROMPT, {"type": "object", "properties": {"text": {"type": "string"}},
-                                                        "required": ["text"]}, gemini_key=key, images=[img],
-                                    max_tokens=4000, temperature=0.1)["text"]
-            except Exception:  # noqa: BLE001 - Gemini indisponible : lecteur du serveur
-                text = ""
-        texts.append(text or ocr_engine.read_page(img))
+    texts, local = read_pages(payload, report, 5, 85)
+    if local:
+        payload["notice"] = NOTICE_LOCAL
     title = _safe(payload["options"].get("title") or "Texte lu", 70)
     body = f"# {title}\n\n" + "\n\n---\n\n".join(texts)
     return body.encode(), f"{title} (texte).md", "text/markdown", "scan-text", {}
@@ -188,4 +206,4 @@ def run(job: dict, payload: dict, report) -> tuple[str, str, str]:
     pdf_id = payload["options"].get("pdf_id")
     if job["kind"] == "ocr" and pdf_id:
         drive.set_props(token, pdf_id, {"textId": saved["id"]})  # relie le texte lu au PDF numérisé
-    return saved["id"], saved.get("name", name), props.get("voiceNote", "")
+    return saved["id"], saved.get("name", name), " ".join(filter(None, [payload.get("notice"), props.get("voiceNote")]))

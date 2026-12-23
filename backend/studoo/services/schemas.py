@@ -1,6 +1,6 @@
-"""Formes (schémas) des réponses demandées à Gemini.
+"""Formes (schémas) des réponses demandées à l'IA.
 
-Gemini doit répondre en JSON qui respecte exactement ces modèles :
+L'IA doit répondre en JSON qui respecte exactement ces modèles :
 le site peut ainsi les afficher sans deviner leur structure.
 """
 from typing import Literal
@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 # ---------- Transcription ----------
 class Segment(BaseModel):
-    speaker: str = Field(description="Rôle de la personne : Professeur, Élève, Élève 2, Intervenant…")
+    speaker: str = Field(description="Rôle de la personne (Professeur, Élève…), vide si on ne sait pas qui parle")
     text: str
 
 

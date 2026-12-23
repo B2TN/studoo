@@ -1,5 +1,7 @@
 # Lecture des copies photographiées (OCR) — tests du 24/11/2026
 
+> Depuis le 23/12/2026, la lecture passe d'abord par `studoo-vision` (LiteLLM) ; Qwen3-VL sert de secours : [CONTABO.md](CONTABO.md).
+
 ## Échantillons (publics)
 - 5 lignes **manuscrites en français** (jeu RIMES 2011, Teklia, Hugging Face) ;
 - 4 **formules manuscrites** (jeu CROHME 2019).

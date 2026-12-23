@@ -1,17 +1,21 @@
-"""File d'attente dans la base Postgres (Neon) partagée avec l'API.
+"""File d'attente dans la base Postgres partagée avec l'API.
 
 Une tâche passe par : queued → running → done (ou failed / cancelled).
 Le « verrou » (locked_until) permet de reprendre une tâche si le worker
-s'arrête en plein milieu (redémarrage, panne).
+s'arrête en plein milieu (redémarrage, panne). Sur une tâche « queued », il veut dire « pas avant »
+(IA gratuites saturées : voir postpone).
 """
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select, update
 
 from studoo import db
-from studoo.jobcrypto import open_payload
+from studoo.jobcrypto import open_payload, seal_payload
 
 from . import settings
+
+MAX_WAITS = 12  # attentes de 5, 10, 20, 40 puis 60 min : ≈ 9 h au plus, puis échec avec un message clair
 
 
 def claim():
@@ -19,7 +23,7 @@ def claim():
     now = db.now()
     with db.get_engine().begin() as conn:
         query = (select(db.jobs)
-                 .where(or_(db.jobs.c.status == "queued",
+                 .where(or_((db.jobs.c.status == "queued") & or_(db.jobs.c.locked_until.is_(None), db.jobs.c.locked_until < now),
                             (db.jobs.c.status == "running") & (db.jobs.c.locked_until < now)))
                  .order_by(db.jobs.c.created_at).limit(1))
         if conn.dialect.name == "postgresql":
@@ -39,6 +43,7 @@ def claim():
     if payload is None:
         fail(row["id"], "Contenu illisible (clé JOB_SECRET différente ?)", final=True)
         return None
+    payload["job_id"] = row["id"]
     return dict(row, attempts=attempts), payload
 
 
@@ -54,6 +59,42 @@ def keep_alive(job_id: str) -> None:
     with db.get_engine().begin() as conn:
         conn.execute(update(db.jobs).where(db.jobs.c.id == job_id, db.jobs.c.status == "running").values(
             locked_until=db.now() + timedelta(minutes=settings.LOCK_MINUTES)))
+
+
+def save(payload: dict) -> None:
+    """Garde l'avancement (textes déjà écrits), chiffré, effacé avec le reste à la fin de la tâche."""
+    if payload.get("job_id"):
+        with db.get_engine().begin() as conn:  # « running » : ne jamais réécrire le contenu d'une tâche annulée
+            conn.execute(update(db.jobs).where(db.jobs.c.id == payload["job_id"], db.jobs.c.status == "running").values(
+                payload=seal_payload(settings.JOB_SECRET, payload)))
+
+
+def step(payload: dict, key: str, work):
+    """Fait `work()` une seule fois par tâche : après une panne ou une attente, une partie déjà écrite n'est pas refaite."""
+    parts = payload.setdefault("parts", {})
+    if key not in parts:
+        parts[key] = work()
+        save(payload)
+    return parts[key]
+
+
+def postpone(job: dict, payload: dict, retry_in: float) -> bool:
+    """IA gratuites saturées : la tâche attend dans la file, sans perdre un essai ni le travail déjà fait.
+
+    Renvoie False quand elle a déjà trop attendu (l'appelant déclare alors l'échec).
+    """
+    waits = payload.get("waits", 0)
+    payload["waits"] = 0 if waits >= MAX_WAITS else waits + 1  # « Relancer » repart avec une patience neuve
+    save(payload)
+    if waits >= MAX_WAITS:
+        return False
+    delay = min(3600, max(retry_in, 300 * 2 ** min(waits, 4)))
+    until = db.now() + timedelta(seconds=delay)
+    with db.get_engine().begin() as conn:
+        conn.execute(update(db.jobs).where(db.jobs.c.id == job["id"], db.jobs.c.status == "running").values(
+            status="queued", attempts=job["attempts"] - 1, locked_until=until,
+            step=f"IA gratuites saturées : reprise automatique vers {until.astimezone(ZoneInfo('Europe/Paris')):%H h %M}"))
+    return True
 
 
 def is_cancelled(job_id: str) -> bool:

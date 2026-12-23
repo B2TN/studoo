@@ -1,8 +1,8 @@
-"""Voix de synthèse françaises open source, sur le processeur.
+"""Voix de synthèse françaises open source, sur le processeur. Choisies sur mesures (docs/CONTABO.md, « Voix »).
 
-- « naturelle » : Kokoro (82 M de paramètres, Apache 2.0), voix féminine ff_siwis ≈ 1,5 × temps réel.
-- « rapide »    : Piper (MIT/GPL), voix siwis (féminine) et tom (masculine) ≈ 15 × temps réel.
-Dans un podcast à deux voix, l'animateur B parle toujours avec la voix masculine de Piper.
+- A (animatrice, et voix des vidéos) : Kokoro 82M, voix « siwis » : la mieux comprise, mais la plus lente.
+- B (animateur) : Piper « upmc-medium », locuteur « pierre » (CC BY-SA 4.0) : Kokoro n'a pas de voix d'homme française.
+Allure « radio » : 5 % plus lent, réglé dans le moteur (pas d'étirement du son).
 """
 import urllib.request
 import wave
@@ -14,6 +14,8 @@ import numpy as np
 from . import settings
 
 RATE = 24000
+PACE = 0.95
+PIPER_VOICE, PIPER_SPEAKER = "upmc-medium", "pierre"
 PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR"
 KOKORO_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 
@@ -28,7 +30,7 @@ def _fetch(url: str, name: str):
     return path
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=1)
 def _piper(voice: str):
     from piper import PiperVoice
     speaker, quality = voice.split("-")
@@ -51,10 +53,12 @@ def _resample(audio: np.ndarray, src: int) -> np.ndarray:
     return np.interp(x, np.arange(len(audio)), audio).astype(np.float32)
 
 
-def _piper_say(voice: str, text: str) -> np.ndarray:
-    buf = BytesIO()
+def _piper_say(text: str) -> np.ndarray:
+    from piper.config import SynthesisConfig
+    voice, buf = _piper(PIPER_VOICE), BytesIO()
+    config = SynthesisConfig(speaker_id=voice.config.speaker_id_map[PIPER_SPEAKER], length_scale=1 / PACE)
     with wave.open(buf, "wb") as w:
-        _piper(voice).synthesize_wav(text, w)
+        voice.synthesize_wav(text, w, syn_config=config)
     buf.seek(0)
     with wave.open(buf, "rb") as w:
         src = w.getframerate()
@@ -62,17 +66,15 @@ def _piper_say(voice: str, text: str) -> np.ndarray:
     return _resample(pcm, src)
 
 
-def say(text: str, speaker: str = "A", mode: str = "naturelle") -> np.ndarray:
-    """Une réplique → son (float32, 24 kHz)."""
+def say(text: str, speaker: str = "A") -> np.ndarray:
+    """Une phrase → son (float32, 24 kHz)."""
     text = " ".join(text.split())
-    if not text:
+    if not any(c.isalnum() for c in text):
         return np.zeros(0, dtype=np.float32)
     if speaker == "B":
-        return _piper_say("tom-medium", text)
-    if mode == "naturelle":
-        samples, rate = _kokoro().create(text, voice="ff_siwis", speed=1.0, lang="fr-fr")
-        return _resample(np.asarray(samples, dtype=np.float32), rate)
-    return _piper_say("siwis-medium", text)
+        return _piper_say(text)
+    samples, rate = _kokoro().create(text, voice="ff_siwis", speed=PACE, lang="fr-fr")
+    return _resample(np.asarray(samples, dtype=np.float32), rate)
 
 
 def silence(seconds: float) -> np.ndarray:

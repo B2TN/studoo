@@ -22,11 +22,11 @@ fiches, podcasts, vidéos et exercices générés <em>uniquement</em> à partir 
 
 | Outil | Comment |
 |---|---|
-| 🎙️ **[Enregistrer un cours](https://studoo-app.vercel.app/outils/transcrire-un-cours)** | Le micro enregistre par tranches de 5 min ; **Azure AI Speech** transcrit en indiquant **qui parle** (« Professeur : », « Élève : »), puis **l'audio est effacé**. Jauge de niveau sonore, messages clairs (micro inaccessible, silence, service indisponible). |
-| 📷 **Numériser une feuille** | Photo → détection de la feuille → redressement → suppression des ombres → **PDF propre**. Traitement d'image écrit à la main en JavaScript, dans le navigateur. Le texte est lu sur notre serveur par un modèle open source (Qwen3-VL). |
+| 🎙️ **[Enregistrer un cours](https://studoo-app.vercel.app/outils/transcrire-un-cours)** | Le micro enregistre par tranches de 5 min ; **Whisper** transcrit (Groq gratuit, sinon sur notre serveur), puis **l'audio est effacé**. Le texte ne dit pas qui parle. Jauge de niveau sonore, messages clairs (micro inaccessible, silence, service indisponible). |
+| 📷 **Numériser une feuille** | Photo → détection de la feuille → redressement → suppression des ombres → **PDF propre**. Traitement d'image écrit à la main en JavaScript, dans le navigateur. Le texte est lu par une IA de vision gratuite, ou sur notre serveur (Qwen3-VL) si elle est saturée. |
 | 🗂️ **Ranger automatiquement** | Après chaque enregistrement ou numérisation, Studoo **devine le cours** (emploi du temps + IA), le chapitre, et **propose un titre**. |
 | 📝 **[Fiches de révision](https://studoo-app.vercel.app/outils/fiche-de-revision-automatique)** | Fiches dessinées à la main (définitions surlignées, formules encadrées, pièges, mini-quiz), exportables en PDF. |
-| 🎧 **[Podcasts](https://studoo-app.vercel.app/outils/podcast-de-revision)** | 10, 20 ou 30 min, dialogue Vivienne + Henri (voix Azure, allure radio), écrit sur le serveur de tâches : on peut fermer la page. |
+| 🎧 **[Podcasts](https://studoo-app.vercel.app/outils/podcast-de-revision)** | 10, 20 ou 30 min, dialogue à deux voix de synthèse locales (Kokoro et Piper, allure radio), écrit sur le serveur de tâches : on peut fermer la page. |
 | 🎬 **[Vidéos explicatives](https://studoo-app.vercel.app/outils/video-de-revision)** | Diaporama dessiné, commenté et sous-titré, animé dans le navigateur, exportable en **MP4** (WebCodecs) : format TikTok, YouTube ou long. |
 | ✏️ **[Exercices et correction](https://studoo-app.vercel.app/outils/exercices-et-correction)** | TD, TP, contrôle blanc ou QCM tirés des cours ; corrigé caché ; **correction de la copie en photo** (note /20, erreurs, notions à revoir). |
 | 📅 **[Emploi du temps](https://studoo-app.vercel.app/outils/emploi-du-temps)** | Grille **dessinée à la main**, cours en post-it **à leur heure réelle** (semaine sur PC, jour par jour sur téléphone). **Robots** : Pronote et ENT régionaux (lycées), ADE (vérifié sur un vrai compte) et Celcat (supérieur) ; **expérimentaux, jamais testés sur un vrai compte** : HyperPlanning, Aurion, ADE à identifiants propres. Le mot de passe est oublié après la connexion. À chaque échec : dernier recours `.ics` + signalement de l'établissement. |
@@ -50,21 +50,21 @@ fiches, podcasts, vidéos et exercices générés <em>uniquement</em> à partir 
 | Partie | Technologie | Pourquoi |
 |---|---|---|
 | Site | **HTML, CSS, JavaScript** sans framework, assemblés par **Vite** ; pages publiques pré-générées | Comprendre chaque ligne ; site léger ; contenu lisible par les moteurs et les IA sans JavaScript. |
-| API | **Python 3.12 + FastAPI** (fonction Vercel, région Paris) | Lisible, rapide, validation automatique des données (Pydantic). |
+| API | **Python 3.12 + FastAPI**  | Lisible, rapide, validation automatique des données (Pydantic). |
 | Connexion | **Google uniquement** (OAuth 2.0, flux « code »), portées minimales | Un seul compte, qui donne aussi accès au stockage. `drive.file` : Studoo ne voit que ses propres fichiers. |
 | Stockage | **Google Drive** de l'utilisateur | Aucun cours sur nos serveurs. |
-| IA | **Microsoft Azure** : AI Speech (transcription, voix), Azure OpenAI GPT-4.1 mini (rangement, fiches, scripts, exercices) ; **Qwen3-VL** open source sur notre serveur (photos) | Crédit Azure for Students, données stockées en Europe. **Rien n'est envoyé à Google Gemini par défaut** ; un élève peut utiliser *sa* clé pour les fonctionnalités qu'il coche. |
-| Tâches longues | **Azure Container Apps** (job) réveillé par une file Azure Storage | Podcasts, vidéos, exercices, corrections pendant que l'élève est absent ; s'arrête quand il n'y a rien à faire. |
-| Base de données | **Postgres (Neon)**, SQLite en local, SQLAlchemy Core | Seulement comptes, compteurs, tâches en cours (chiffrées), signalements, bannissements (empreintes). |
+| IA | **LiteLLM** (passerelle) devant Groq, Cloudflare et OpenRouter ; **Whisper, Kokoro, Piper, Qwen3-VL** open source sur notre serveur | 0 €, sans carte : quota épuisé = file d'attente ou message clair, jamais de bascule payante. **Rien n'est envoyé à Google Gemini par défaut** ; un élève peut utiliser *sa* clé pour les fonctionnalités qu'il coche. |
+| Tâches longues | **Conteneur Docker** sur le serveur Contabo, file dans Postgres | Podcasts, vidéos, exercices, corrections pendant que l'élève est absent ; une tâche interrompue reprend à la section où elle s'est arrêtée. |
+| Base de données | **Postgres**, SQLite en local, SQLAlchemy Core | Seulement comptes, compteurs, tâches en cours (chiffrées), signalements, bannissements (empreintes). |
 | Suivi des erreurs | **Sentry** (facultatif) | Sans aucune donnée personnelle (ni corps de requête, ni variables, ni IP). |
 
 ```
 Navigateur ──► Google Drive (direct, jeton de l'utilisateur)
     │
-    └──► /api (FastAPI, Vercel Paris) ──► Azure AI Speech / Azure OpenAI
-                  │                  ├──► Neon (comptes, compteurs, tâches chiffrées)
+    └──► /api (FastAPI) ──► LiteLLM ──► Groq → Cloudflare → OpenRouter (offres gratuites)
+                  │                  ├──► Postgres (comptes, compteurs, tâches chiffrées)
                   │                  └──► Pronote / ENT / ADE / Celcat (robots d'emploi du temps)
-                  └──► file Azure ──► serveur de tâches (Azure) ──► Drive de l'élève + notification
+                  └──► file dans Postgres ──► serveur de tâches (voix, Whisper) ──► Drive de l'élève + notification
 ```
 
 Le détail de chaque service (rôle, offre gratuite, où trouver journaux, quotas et clés, que faire en cas de panne) :
@@ -126,17 +126,17 @@ tests du site pendant la construction ; sinon l'ancienne version reste en ligne.
 
 | Où | Quoi |
 |---|---|
-| **Vercel** → Environment Variables | `APP_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL`, `ADMIN_EMAILS`, `SPEECH_KEY`, `SPEECH_REGION`, `AZURE_OPENAI_KEY`, `AZURE_OPENAI_URL`, `JOB_SECRET`, `WORKER_QUEUE_URL`, `VAPID_PUBLIC_KEY` ; facultatifs : `SENTRY_DSN`, `EMAIL_NOTIFICATIONS`, `QUOTA_*` |
-| **Serveur de tâches** (`.env.worker`, lu par `worker/azure/deploy.ps1`) | `DATABASE_URL`, `JOB_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `SPEECH_KEY`, `AZURE_OPENAI_*`, `VAPID_PRIVATE_KEY`, `WORKER_QUEUE_URL` ; facultatifs : `SENTRY_DSN`, `BREVO_API_KEY`, `MAIL_FROM` |
+| **API** (`.env` du serveur) | `APP_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL`, `ADMIN_EMAILS`, `LITELLM_BASE_URL`, `LITELLM_API_KEY`, `STUDOO_TEXT_MODEL`, `STUDOO_VISION_MODEL`, `STUDOO_TRANSCRIPTION_MODEL`, `STUDOO_WHISPER_URL`, `JOB_SECRET`, `VAPID_PUBLIC_KEY` ; facultatifs : `SENTRY_DSN`, `EMAIL_NOTIFICATIONS`, `QUOTA_*` |
+| **Serveur de tâches** | `DATABASE_URL`, `JOB_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `LITELLM_*`, `STUDOO_TEXT_MODEL`, `STUDOO_VISION_MODEL`, `VAPID_PRIVATE_KEY` ; facultatifs : `WHISPER_PORT`, `WHISPER_MODEL`, `THREADS`, `SENTRY_DSN`, `BREVO_API_KEY`, `MAIL_FROM` |
 | **Google Cloud** | Écran de consentement (production), identifiant client OAuth, API Drive |
 | **Google Search Console / Bing** | Vérification du site, envoi du sitemap |
 
-Guide pas à pas : [docs/LANCEMENT.md](docs/LANCEMENT.md) (ouverture publique) et [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md), [docs/AZURE.md](docs/AZURE.md).
+Guide pas à pas : [docs/CONTABO.md](docs/CONTABO.md) (installation sur le serveur), [docs/LANCEMENT.md](docs/LANCEMENT.md) (ouverture publique) et [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 
 ## Limites connues
 
-- Azure AI Speech en offre gratuite (F0) : 5 h de transcription et 500 000 caractères de voix par mois pour tout le site.
-- Azure OpenAI payé par le crédit Azure for Students (100 $/an) : limites quotidiennes affichées dans la page RGPD, lues dans la configuration.
+- Offres gratuites partagées par tout le site : environ 100 demandes d'écriture par jour chez Groq, 10 000 Neurons chez Cloudflare, 50 demandes chez OpenRouter ; 2 h de son transcrites par jour chez Groq, puis Whisper sur le serveur. Au-delà, les tâches attendent.
+- Un seul serveur sans carte graphique : une tâche à la fois, un podcast de 10 minutes prend plusieurs minutes.
 - Les connecteurs d'emploi du temps sont non officiels et peuvent cesser de marcher ; le lien `.ics` reste toujours possible.
 - Les contenus générés par une IA peuvent contenir des erreurs.
 
@@ -147,6 +147,6 @@ Code sous licence **GNU GPL v3 ou ultérieure** (voir [LICENSE.md](LICENSE.md)).
 Icônes [Tabler](https://tabler.io/icons) (MIT) · polices Patrick Hand, Gochi Hand et Atkinson Hyperlegible (SIL OFL) ·
 [pdf-lib](https://pdf-lib.js.org) (MIT) · [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) · [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT) ·
 [pronotepy](https://github.com/bain3/pronotepy) (MIT) · [Sentry SDK](https://github.com/getsentry/sentry-javascript) (MIT) ·
-modèles [Qwen3-VL et Qwen3-4B](https://huggingface.co/Qwen) (Apache 2.0) · fonctionnement d'Aurion compris grâce à
+modèle [Qwen3-VL](https://huggingface.co/Qwen) (Apache 2.0) · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT) · voix [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) et [Piper « upmc »](https://huggingface.co/rhasspy/piper-voices) (locuteur Pierre, CC BY-SA 4.0) · fonctionnement d'Aurion compris grâce à
 [ISENpy](https://github.com/CorentinMre/ISENpy) (MIT) et [Python-Planning-Aurion](https://github.com/Balth-D/Python-Planning-Aurion) (Apache 2.0), sans code recopié.
-Studoo n'est affilié ni à Google, ni à Microsoft, ni à Index Éducation, ni aux établissements cités. Site édité par **BastosDev**.
+Studoo n'est affilié ni à Google, ni à Groq, ni à Cloudflare, ni à OpenRouter, ni à Index Éducation, ni aux établissements cités. Site édité par **BastosDev**.

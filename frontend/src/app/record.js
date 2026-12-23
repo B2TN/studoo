@@ -1,9 +1,9 @@
 // Enregistrement d'un cours au micro, transcrit au fil de l'eau.
 //
 // Fonctionnement : l'audio est découpé en tranches de 5 minutes. Chaque
-// tranche est envoyée à l'API, transcrite (Azure AI Speech) avec les rôles
-// (« Professeur », « Élève »…), puis OUBLIÉE : aucun fichier audio n'est gardé,
-// même en cas d'échec.
+// tranche est envoyée à l'API, transcrite (Groq Whisper, ou Whisper sur le serveur
+// de Studoo quand le quota gratuit est épuisé), puis OUBLIÉE : aucun fichier audio
+// n'est gardé, même en cas d'échec. Whisper ne dit pas qui parle : pas de rôle inventé.
 //
 // Itération 5 : « Terminer » attend que le navigateur ait livré la dernière tranche
 // (avant, la page concluait trop tôt « Aucune parole détectée »), et chaque cas
@@ -11,7 +11,7 @@
 // service de transcription, ou vraiment aucune parole.
 import { api, ApiError } from "../lib/api.js";
 import { h, mount } from "../lib/dom.js";
-import { duration, transcriptToMarkdown } from "../lib/format.js";
+import { duration, spoken, transcriptToMarkdown } from "../lib/format.js";
 import { icon } from "../lib/icons.js";
 import { addPending } from "../lib/pending.js";
 import { drive, getSettings, saveSettings } from "../lib/storage.js";
@@ -19,11 +19,20 @@ import { errorToast, store, toast } from "../lib/ui.js";
 
 const CHUNK_MS = 5 * 60 * 1000;
 const MAX_MS = 2 * 60 * 60 * 1000;
+const MAX_TRIES = 6;            // essais par tranche, attentes comprises (≈ 15 min au plus) : jamais sans fin
+export const CONSENT_VERSION = 2; // à augmenter quand le destinataire du son change : l'élève doit le savoir avant
 const MIN_BYTES = 800;          // en dessous : tranche vide (en-tête seul)
 const VOICE_LEVEL = 0.06;       // niveau (0 à 1) au-delà duquel on considère que le micro capte un son
 // Erreurs qu'un nouvel essai ne corrigera pas : on n'insiste pas.
 const FINAL_CODES = new Set(["empty_audio", "bad_audio", "bad_audio_type", "stt_unconfigured", "too_big", "site_quota", "user_quota"]);
 const debug = (...a) => { try { if (localStorage.getItem("studoo-debug")) console.info("[transcription]", ...a); } catch { /* ignoré */ } };
+
+/** Attente avant le prochain essai (ms), ou null s'il est inutile d'insister. Le serveur dit quand revenir (retryIn). */
+export function retryDelay(err, attempt) {
+  const final = err instanceof ApiError && (FINAL_CODES.has(err.code) || (err.status >= 400 && err.status < 500 && err.status !== 429));
+  if (final || attempt >= MAX_TRIES - 1) return null;
+  return err.retryIn ? Math.min(Math.max(err.retryIn, 3), 180) * 1000 : 3000 * (attempt + 1);
+}
 
 /** Message clair selon la raison pour laquelle le micro n'est pas accessible. */
 export function micErrorMessage(err) {
@@ -76,8 +85,8 @@ function consentCard(onAccept) {
     h("ul", {},
       h("li", {}, "tu demandes l'accord de ton enseignant (et des personnes qui parlent) ;"),
       h("li", {}, "la transcription sert uniquement à TES révisions, tu ne la publies pas ;"),
-      h("li", {}, "l'audio est envoyé par tranches de 5 min au service de transcription de Microsoft (Azure AI Speech, en Italie), puis effacé : aucun fichier audio n'est conservé, même si la transcription échoue ;"),
-      h("li", {}, "Microsoft n'utilise pas ces extraits pour entraîner ses modèles (voir la page ", h("a", { href: "/rgpd" }, "RGPD"), ").")),
+      h("li", {}, "l'audio est envoyé par tranches de 5 min à Groq, un service de transcription américain, ou transcrit directement sur le serveur de Studoo si Groq est saturé, puis effacé : aucun fichier audio n'est conservé, même si la transcription échoue ;"),
+      h("li", {}, "d'autres personnes peuvent être entendues : ce que devient le son est expliqué dans la page ", h("a", { href: "/rgpd" }, "RGPD"), ".")),
     h("label", { class: "check", for: "consent" }, box, h("span", {}, "Je m'engage à demander l'accord des personnes enregistrées et à garder les transcriptions pour mon usage personnel.")),
     err,
     h("button", { class: "btn primary", type: "button", onclick: () => {
@@ -88,10 +97,10 @@ function consentCard(onAccept) {
 
 export async function render({ view, go, refreshQuota }) {
   const settings = await getSettings();
-  if (!settings.recordingConsent) {
+  if (!settings.recordingConsent || (settings.recordingConsentVersion || 1) < CONSENT_VERSION) {
     mount(view, h("h1", { class: "view-title" }, "Enregistrer un cours"),
       consentCard(async () => {
-        await saveSettings({ recordingConsent: new Date().toISOString() });
+        await saveSettings({ recordingConsent: new Date().toISOString(), recordingConsentVersion: CONSENT_VERSION });
         render({ view, go, refreshQuota });
       }));
     return null;
@@ -108,7 +117,7 @@ export async function render({ view, go, refreshQuota }) {
   let running = false, paused = false, stopping = false, aborted = false;
   const segments = [];
   const queue = [];
-  let busy = false, chunkIndex = 0, failed = 0;
+  let busy = false, chunkIndex = 0, failed = 0, waiting = "";
   const pendingStops = new Set(); // tranches arrêtées dont le navigateur n'a pas encore livré le son
   const stats = { chunks: 0, empty: 0, ok: 0, errors: [], segments: 0, maxLevel: 0, seconds: 0 };
   let lastVoiceAt = 0;
@@ -129,7 +138,7 @@ export async function render({ view, go, refreshQuota }) {
 
   function showSegments(list) {
     live.hidden = false;
-    for (const s of list) live.append(h("p", {}, h("span", { class: "who" }, `${s.speaker} :`), " ", s.text));
+    for (const s of list) live.append(h("p", {}, s.speaker ? h("span", { class: "who" }, `${s.speaker} : `) : null, s.text));
     live.scrollTop = live.scrollHeight;
   }
 
@@ -153,10 +162,10 @@ export async function render({ view, go, refreshQuota }) {
     const { index } = item;
     let blob = item.blob;
     item.blob = null;
-    const prev = segments.slice(-3).map((s) => `${s.speaker} : ${s.text}`).join("\n").slice(-580);
+    const prev = segments.slice(-3).map(spoken).join("\n").slice(-580);
     let done = false;
     debug("tranche", index, blob.size, "octets", blob.type);
-    for (let attempt = 0; attempt < 4 && !done; attempt++) {
+    for (let attempt = 0; !done; attempt++) {
       try {
         const res = await api(`/api/ai/transcribe?index=${index}&prev=${encodeURIComponent(prev)}`, {
           method: "POST", body: blob, headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm" },
@@ -169,8 +178,8 @@ export async function render({ view, go, refreshQuota }) {
         done = true;
       } catch (err) {
         debug("tranche", index, "erreur", err.status, err.code);
-        const final = err instanceof ApiError && (FINAL_CODES.has(err.code) || (err.status >= 400 && err.status < 500 && err.status !== 429));
-        if (final || attempt === 3) {
+        const wait = retryDelay(err, attempt);
+        if (wait === null) {
           failed++;
           if (err.code === "empty_audio") stats.empty++;
           else stats.errors.push(err.message);
@@ -179,7 +188,10 @@ export async function render({ view, go, refreshQuota }) {
           showSegments([marker]);
           break;
         }
-        await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)));
+        if (err.retryIn) waiting = err.message;
+        updateStatus();
+        await new Promise((r) => setTimeout(r, wait));
+        waiting = "";
       }
     }
     // L'audio de cette tranche n'est plus référencé nulle part (même en cas d'échec) : le navigateur l'efface.
@@ -195,7 +207,8 @@ export async function render({ view, go, refreshQuota }) {
   }
 
   function updateStatus() {
-    if (stopping) status.textContent = queue.length || busy ? `Transcription des dernières minutes…${remainingText()}` : "C'est prêt !";
+    if (waiting && !paused) status.textContent = `${stopping ? "" : "Enregistrement en cours. "}${waiting} Nouvel essai automatique : ne ferme pas la page.`;
+    else if (stopping) status.textContent = queue.length || busy ? `Transcription des dernières minutes…${remainingText()}` : "C'est prêt !";
     else if (paused) status.textContent = "En pause.";
     else if (running) status.textContent = `Enregistrement en cours. ${busy ? "Transcription d'une tranche…" : "Le texte apparaît toutes les 5 minutes."}`;
   }
@@ -362,7 +375,7 @@ export async function render({ view, go, refreshQuota }) {
       status.textContent = "";
       return;
     }
-    const excerpt = real.map((s) => `${s.speaker} : ${s.text}`).join("\n");
+    const excerpt = real.map(spoken).join("\n");
     const id = addPending({
       kind: "transcript", excerpt, startedAt,
       save: (folderId, title) => drive.save({

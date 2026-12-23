@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "contabo-litellm-gratuit": false
+    }
+  },
   "framework": null,
   "regions": [
     "cdg1"

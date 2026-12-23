@@ -1,4 +1,4 @@
-"""Réponses factices, utilisées pour les tests et la démo locale sans clé Gemini."""
+"""Réponses factices, utilisées pour les tests et la démo locale sans clé d'IA."""
 import re
 
 
@@ -14,9 +14,9 @@ def _count(prompt: str, pattern: str, default: int) -> int:
 def answer(key: str, prompt: str) -> dict:
     if key == "Transcript":
         return {"language": "fr", "segments": [
-            {"speaker": "Professeur", "text": "Aujourd'hui on commence le chapitre sur les suites géométriques."},
-            {"speaker": "Élève", "text": "C'est quoi la différence avec les suites arithmétiques ?"},
-            {"speaker": "Professeur", "text": "Dans une suite géométrique, on multiplie toujours par le même nombre, la raison q."},
+            {"speaker": "", "text": "Aujourd'hui on commence le chapitre sur les suites géométriques."},
+            {"speaker": "", "text": "C'est quoi la différence avec les suites arithmétiques ?"},
+            {"speaker": "", "text": "Dans une suite géométrique, on multiplie toujours par le même nombre, la raison q."},
         ]}
     if key == "Classification":
         return {"course": "Mathématiques", "chapter": "Suites", "course_exists": True, "chapter_exists": False,

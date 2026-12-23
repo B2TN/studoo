@@ -12,3 +12,5 @@ kokoro-onnx==0.4.7
 imageio-ffmpeg==0.8.1
 pywebpush==2.5.0
 sentry-sdk==2.77.0
+faster-whisper==1.2.1
+av<17  # au-delà, faster-whisper 1.2.1 ne sait plus ouvrir un fichier audio (constaté avec av 19.1)
