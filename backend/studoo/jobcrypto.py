@@ -25,3 +25,13 @@ def open_payload(secret: str, token: str) -> dict | None:
     except (InvalidToken, ValueError):
         return None
 
+
+def seal_bytes(secret: str, data: bytes) -> bytes:
+    return _fernet(secret).encrypt(data)
+
+
+def open_bytes(secret: str, token: bytes) -> bytes | None:
+    try:
+        return _fernet(secret).decrypt(token)
+    except InvalidToken:
+        return None

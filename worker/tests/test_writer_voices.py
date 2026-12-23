@@ -68,7 +68,9 @@ def test_saturation_reaches_the_queue(http):
 
 @pytest.fixture
 def fake_voice(monkeypatch):
+    """Voix de secours moquées (Pocket coupé : ses tests sont dans test_pocket.py)."""
     said = []
+    monkeypatch.setattr(voices.settings, "POCKET_ENABLED", False)
     monkeypatch.setattr(tts, "say", lambda text, who: said.append((who, text)) or np.zeros(tts.RATE // 2, dtype=np.float32))
     return said
 
@@ -77,7 +79,7 @@ def test_local_voices_read_sentence_by_sentence_with_pauses(http, fake_voice):
     done = []
     audio, notice = voices.synthesize([("A", "Bonjour. Ça va ?"), ("B", "Salut !")], progress=done.append)
     assert fake_voice == [("A", "Bonjour."), ("A", "Ça va ?"), ("B", "Salut !")] and done == [1.0]
-    assert notice == "" and http.seen == []  # rien ne sort du serveur
+    assert notice == voices.NOTICE_BACKUP and http.seen == []  # rien ne sort du serveur
     assert media.seconds(audio) == pytest.approx(3 * 0.75 + 2 * 0.3, abs=0.15)
 
 
@@ -88,7 +90,7 @@ def test_gemini_voice_only_with_the_student_key_then_local_with_notice(http, fak
     assert notice == "" and not fake_voice and 0.4 < media.seconds(audio) < 0.7
     http.handler = lambda req: httpx.Response(403)
     audio, notice = voices.synthesize([("A", "Bonjour")], gemini_key="cle-eleve")
-    assert notice == voices.NOTICE_GEMINI and fake_voice == [("A", "Bonjour")]
+    assert notice == voices.NOTICE_BACKUP and fake_voice == [("A", "Bonjour")]
     assert len(f"voiceNote{notice}".encode()) <= 124  # limite de Google Drive par propriété
 
 

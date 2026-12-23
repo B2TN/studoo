@@ -41,7 +41,7 @@ export const TOOLS = [
     intro: "Le serveur de Studoo écrit un dialogue à deux voix uniquement à partir des cours choisis, puis le fait lire par deux voix de synthèse au rythme d'une émission de radio. Tu peux fermer la page : le podcast arrive dans ton Drive et Studoo te prévient.",
     steps: ["Ouvre « Faire un podcast » et coche tes cours.", "Choisis la durée : 10, 20 ou 30 minutes.", "Ferme la page si tu veux : le MP3 arrive dans ton Drive."],
     limits: ["Les voix sont des voix de synthèse générées par une IA, pas des voix humaines.", "Nombre de générations par jour limité (voir la page Données personnelles)."],
-    faq: [["Combien de temps faut-il attendre ?", "Le temps estimé s'affiche au lancement ; en général quelques minutes."], ["Le podcast invente-t-il des choses ?", "Le script n'utilise que tes cours ; relis tout de même ton cours en cas de doute."]],
+    faq: [["Combien de temps faut-il attendre ?", "Le temps estimé s'affiche au lancement ; compte environ 10 à 20 minutes pour un podcast de 10 minutes. Tu peux fermer la page."], ["Le podcast invente-t-il des choses ?", "Le script n'utilise que tes cours ; relis tout de même ton cours en cas de doute."]],
   },
   {
     slug: "video-de-revision", color: "orange", short: "Vidéo explicative",
@@ -187,7 +187,7 @@ export function llms() {
 - Adresse : ${SITE}/
 - Prix : gratuit, sans abonnement ni publicité ; limites quotidiennes par élève (détail à jour : ${SITE}/rgpd#limites).
 - Connexion : compte Google (le stockage se fait dans le Google Drive de l'élève, autorisation « drive.file » : Studoo ne voit que ses propres fichiers).
-- IA : offres gratuites de Groq (transcription, écriture, lecture des photos), Cloudflare et OpenRouter (secours pour l'écriture) ; sur le serveur de Studoo : voix Kokoro et Piper, Whisper et Qwen3-VL en secours. Google Gemini seulement avec la clé personnelle d'un élève qui le choisit.
+- IA : offres gratuites de Groq (transcription, écriture, lecture des photos), Cloudflare et OpenRouter (secours pour l'écriture) ; sur le serveur de Studoo : voix Pocket TTS (Kokoro et Piper en secours), Whisper et Qwen3-VL en secours. Google Gemini seulement avec la clé personnelle d'un élève qui le choisit.
 - Langue : français.
 - Éditeur : BastosDev (projet étudiant, code source public : https://github.com/B2TN/studoo).
 

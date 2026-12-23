@@ -14,7 +14,7 @@ def done(wait, work, size=10):
 def test_priors_give_an_honest_range_for_a_new_podcast():
     m = estimate.model("podcast", [])
     eta = estimate.estimate({"status": "queued", "created_at": NOW, "size": 10}, m, NOW)
-    assert 240 <= eta["low"] <= 360 and 600 <= eta["high"] <= 900 and eta["high"] > eta["low"]
+    assert 480 <= eta["low"] <= 600 and 900 <= eta["high"] <= 1200 and eta["high"] > eta["low"]
 
 
 def test_measured_history_replaces_the_priors():

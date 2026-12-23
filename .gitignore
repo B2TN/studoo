@@ -20,6 +20,9 @@ Thumbs.db
 .env.worker
 worker/tests/.models/
 exemples-worker/
+# États de voix (Pocket TTS) : seulement sur le serveur
+*.safetensors
+*.voix
 
 # Captures de vérification (outil de test local)
 .playwright-mcp/

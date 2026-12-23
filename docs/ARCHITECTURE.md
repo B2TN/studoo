@@ -51,7 +51,7 @@ les clés d'IA, valider les données et compter les visites.
 | Lecture des PDF scannés | `studoo-vision` (Groq) | Message clair. |
 | Photos de cours et copies | `studoo-vision`, depuis le serveur de tâches | Qwen3-VL sur le serveur (lent, signalé à l'élève). |
 | Podcasts, vidéos, exercices, corrections | `studoo-texte`, section par section | La tâche attend (5 min à 1 h) puis reprend à la section manquante. |
-| Voix | Kokoro et Piper, sur le serveur | Sans objet. |
+| Voix | Pocket TTS, sur le serveur, phrase par phrase avec contrôle | Kokoro et Piper pour tout le fichier, signalé à l'élève. |
 
 **Règles.** Un cours long est découpé en sections pour rester sous la limite par minute de Groq. Un refus (429) est réessayé
 en respectant `Retry-After`, 4 fois au plus. Avant l'envoi, les e-mails, numéros de téléphone français et le nom complet
@@ -87,14 +87,14 @@ site dans le style cahier. Fichier `.fiche.json` sur Drive + bouton « Exporter 
 
 ### 4.4 Podcasts (10 / 20 / 30 min)
 Le serveur de tâches fait écrire un dialogue à deux voix par section, **uniquement à partir des
-cours sélectionnés**, puis le fait lire par des voix locales (Kokoro et Piper) et range le MP3 dans le Drive.
+cours sélectionnés**, puis le fait lire par des voix locales (Pocket TTS) et range le MP3 dans le Drive.
 Détails : [CONTABO.md](CONTABO.md).
 
 ### 4.5 Vidéos explicatives (≈2 / 10 / 30 min)
 Pas de vidéo IA « réelle » (Veo est payant). Alternative gratuite : **diaporama animé dessiné à
 la main + voix**. L'IA écrit le script et les diapos (serveur de tâches) ; le navigateur dessine chaque diapo sur un
 `<canvas>` et encode un **MP4** (WebCodecs + `mp4-muxer`), plus vite que le temps réel sur un
-ordinateur récent (plus lent sur téléphone). Voix : Kokoro, sur le serveur.
+ordinateur récent (plus lent sur téléphone). Voix : Pocket TTS, sur le serveur.
 
 ### 4.6 Emploi du temps
 | Méthode | Réalisme |

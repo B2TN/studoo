@@ -9,10 +9,11 @@ import re
 from studoo.services import sections
 from studoo.services.schemas import Fiche, PodcastScript, VideoScript
 
-from . import drive, exercises, media, queue, voices, writer
+from . import drive, exercises, media, queue, settings, voices, writer
 from .ocr import NOTICE_LOCAL, read_pages
 
-WORDS_PER_MINUTE = 130   # débit des voix locales, pauses comprises (mesuré, voir docs/CONTABO.md)
+WORDS_PER_MINUTE = settings.VOICE_WORDS_PER_MINUTE
+VOICE_WORK = 1.1         # secondes de calcul par seconde de voix : 0,75 (lecture) + 0,34 (contrôle), voir docs/CONTABO.md
 PODCAST_WORDS = 500      # par section : ≈ 3 min 20 à l'oral, ≈ 1 500 jetons de réponse
 SLIDES_PER_SECTION = 6
 FICHE_SECTIONS = 12
@@ -61,6 +62,19 @@ def _words(lines: list[dict]) -> int:
     return sum(len(line["text"].split()) for line in lines)
 
 
+def _voice_progress(report, words: int, end: float):
+    """Les voix prennent l'essentiel du temps : la barre leur garde l'essentiel de sa place, et annonce ce qui reste."""
+    total, best = words / WORDS_PER_MINUTE * VOICE_WORK, 0.0
+
+    def progress(done: float) -> None:
+        nonlocal best
+        best = done = max(best, done)  # les voix de secours repartent de zéro : la barre, elle, ne recule pas
+        left = max(1, round(total * (1 - done)))
+        report(25 + (end - 25) * done, f"Enregistrement et contrôle des voix (encore ≈ {left} min)")
+    progress(0)
+    return progress
+
+
 def podcast(payload: dict, report) -> tuple:
     minutes = int(payload["options"].get("minutes", 10))
     key, name = payload.get("gemini_key", ""), payload.get("name", "")
@@ -84,7 +98,7 @@ def podcast(payload: dict, report) -> tuple:
             _podcast_schema(max(4, words // 50)), gemini_key=key, max_tokens=2500, temperature=0.7, name=name))
 
     for part in range(parts):
-        report(5 + 40 * part / parts, f"Écriture du script par l'IA ({part + 1}/{parts})")
+        report(5 + 20 * part / parts, f"Écriture du script par l'IA ({part + 1}/{parts})")
         script = section(part, _where(part, parts, texts[0] == texts[-1])
                          + ("Termine par un récapitulatif des points clés et une phrase de fin.\n" if part == parts - 1
                             else "Ne conclus pas encore : la suite arrive.\n"), PODCAST_WORDS)
@@ -94,12 +108,11 @@ def podcast(payload: dict, report) -> tuple:
         missing = target - _words(lines)
         if missing < 0.15 * target:
             break
-        report(45, "Écriture d'un bonus d'exercices")
+        report(25, "Écriture d'un bonus d'exercices")
         lines += section(parts + bonus, "Écris un BONUS : des exercices d'application corrigés pas à pas, différents des "
                          "précédents, puis une phrase de fin.\n", min(PODCAST_WORDS, max(150, missing)))["lines"]
-    report(50, "Enregistrement des voix")
     audio, notice = voices.synthesize([(line["speaker"], line["text"]) for line in lines], gemini_key=key,
-                                      progress=lambda done: report(50 + 44 * done, "Enregistrement des voix"))
+                                      job_id=payload.get("job_id", ""), progress=_voice_progress(report, _words(lines), 94))
     report(95, "Finitions")
     props = {"minutes": str(round(media.seconds(audio) / 60))}
     if notice:
@@ -121,7 +134,7 @@ def video(payload: dict, report) -> tuple:
     title, slides = "", []
     for part in range(parts):
         n = min(SLIDES_PER_SECTION + 2, -(-(slides_n - len(slides)) // (parts - part)))  # rattrape une section trop courte
-        report(5 + 40 * part / parts, f"Écriture des diapos ({len(slides) + 1}-{len(slides) + n} sur {slides_n})")
+        report(5 + 20 * part / parts, f"Écriture des diapos ({len(slides) + 1}-{len(slides) + n} sur {slides_n})")
         done = "; ".join(s["title"] for s in slides)
         context = f"\nDiapos déjà écrites : {done}. Écris les {n} SUIVANTES, sans répéter.\n" if slides else "\n"
         context += _where(part, parts, texts[0] == texts[-1])
@@ -138,9 +151,9 @@ def video(payload: dict, report) -> tuple:
         slides += script["slides"][:n]
     if not slides:
         raise writer.WriterError("L'IA n'a pas écrit de diapo : réessaie.")
-    report(50, "Enregistrement de la voix")
-    clips = voices.synthesize_groups([[("A", s["narration"])] for s in slides], gemini_key=key,  # une seule voix
-                                     progress=lambda done: report(50 + 35 * done, "Enregistrement de la voix"))
+    words = sum(len(s["narration"].split()) for s in slides)
+    clips = voices.synthesize_groups([[(settings.VIDEO_VOICE, s["narration"])] for s in slides], gemini_key=key,  # une seule voix
+                                     job_id=payload.get("job_id", ""), progress=_voice_progress(report, words, 85))
     report(85, "Calage des diapos sur la voix")
     gap = media.silence_mp3(0.7)
     chunks, t = [], 0.0

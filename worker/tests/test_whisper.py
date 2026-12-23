@@ -11,6 +11,7 @@ from studoo_worker import settings, whisper
 @pytest.fixture
 def server(monkeypatch):
     monkeypatch.setattr(whisper, "_model", lambda: None)  # jamais le vrai modèle dans les tests rapides
+    monkeypatch.setattr(whisper, "SHORT_WAIT", 0.2)
     s = whisper.serve(0)
     yield f"http://127.0.0.1:{s.server_address[1]}"
     s.shutdown()

@@ -15,7 +15,7 @@ Caddy (HTTPS) ─► web (site) et api (FastAPI) ─► LiteLLM ─► Groq → 
 | PDF scannés | `studoo-vision` | message clair |
 | Photos de cours et de copies | `studoo-vision` | Qwen3-VL sur le serveur, signalé à l'élève |
 | Transcription | `studoo-transcription` | Whisper « small » sur le serveur |
-| Voix | Kokoro (A) et Piper (B), sur le serveur | sans objet |
+| Voix | Pocket TTS, sur le serveur, phrase par phrase avec contrôle | Kokoro (A) et Piper (B) pour tout le fichier, signalé à l'élève |
 
 ## 1. Ce que LiteLLM doit fournir
 
@@ -60,6 +60,11 @@ par Groq : webm, ogg, mp4, m4a, mp3, wav, flac. Un son `aac` brut va directement
 | `SESSION_SECRET`, `ADMIN_EMAILS`, `VAPID_PUBLIC_KEY` | ✔ | | |
 | `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | | ✔ | |
 | `WHISPER_PORT`, `WHISPER_MODEL`, `MODELS_DIR`, `THREADS` | | ✔ | `8010`, `small`, `/models`, `6` |
+| `POCKET_VOICE_A`, `POCKET_VOICE_B` | | ✔ | chemins des états de voix (section 6) |
+| `POCKET_ENABLED`, `POCKET_THREADS`, `POCKET_TIMEOUT` | | ✔ | `1`, `4`, `120` (secondes pour une phrase) |
+| `POCKET_MODEL`, `POCKET_PYTHON`, `HF_HOME` | | ✔ | `french_24l`, `/opt/pocket/bin/python`, `/models/hf` (réglés par l'image) |
+| `VIDEO_VOICE`, `VOICE_WORDS_PER_MINUTE` | | ✔ | `A` (narratrice) ou `B` ; `150` (section 6) |
+| `HF_TOKEN` | | | **jamais dans `.env.worker`** : une seule commande, au premier téléchargement (section 6) |
 | `QUOTA_*`, `SENTRY_DSN` | ✔ | `SENTRY_DSN` | facultatifs ; sans DSN, rien ne part chez Sentry |
 
 **À retirer** : `AZURE_OPENAI_KEY`, `AZURE_OPENAI_URL`, `AZURE_OPENAI_MODEL`, `SPEECH_KEY`, `SPEECH_REGION`, `WORKER_QUEUE_URL`,
@@ -88,8 +93,10 @@ networks:
   passe dérivé de `JOB_SECRET`.
 - Le conteneur ne tourne plus en root (utilisateur 10001). Un ancien volume créé par root doit lui être donné :
   `chown -R 10001:10001` sur son contenu.
-- Place : environ 1 Go de modèles pour les voix et Whisper, 5 Go de plus si le lecteur de photos local sert un jour.
-- Mémoire : le lecteur de photos local utilise environ 5 Go. Le reste tient dans 2 Go (estimation).
+- Place : environ 1,7 Go de modèles pour les voix et Whisper, 5 Go de plus si le lecteur de photos local sert un jour.
+- Mémoire : Pocket utilise 2,7 à 2,9 Go (mesure de Muse), le lecteur de photos local environ 5 Go. Les deux ne sont jamais
+  chargés ensemble : Pocket s'arrête avant, et le lecteur quitte la mémoire dès les photos lues. Une seule tâche tourne à la fois.
+- Si la limite `mem_limit` est atteinte, Linux arrête Pocket en premier : le worker continue avec les voix de secours.
 
 ## 4. Site et API
 
@@ -115,7 +122,89 @@ attendent.
 Essai complet, avec un texte inoffensif : une fiche (1 demande), un enregistrement de 20 s (1 demande), un podcast de
 10 min (3 à 6 demandes). Vérifie ensuite que les journaux ne contiennent ni clé ni texte de cours.
 
-## 6. Voix : ce qui a été mesuré
+## 6. Voix
+
+### Installer les voix principales (Pocket TTS)
+
+1. **États de voix.** Pose les deux fichiers `.safetensors` sur le volume, jamais dans Git ni dans l'image :
+
+   | Voix à l'écran | Fichier (chemin dans le conteneur) | Variable |
+   |---|---|---|
+   | Narratrice (A) | `/models/pocket/voice-nadine.safetensors` | `POCKET_VOICE_A` |
+   | Narrateur (B) | `/models/pocket/voice-remi.safetensors` | `POCKET_VOICE_B` |
+
+   Ils doivent appartenir à l'utilisateur du conteneur, sinon `600` empêche le worker de les lire :
+   `chown 10001:10001` puis `chmod 600` sur les deux fichiers.
+2. **Modèle.** Avec `HF_TOKEN` présent dans le terminal du serveur (sans l'afficher), une seule fois :
+
+   ```bash
+   docker compose run --rm -e HF_TOKEN studoo-worker /opt/pocket/bin/python worker/studoo_worker/pocket_server.py download french_24l
+   ```
+
+   La réponse attendue est « Modèle Pocket complet présent dans le cache. » On peut aussi copier un cache existant dans
+   `/models/hf/hub`, avec le même propriétaire. Le cache doit venir de **pocket-tts 4.0.1** : une autre version peut demander
+   une autre révision du modèle, et les états de voix doivent avoir été créés avec la même.
+3. **Contrôle.** Lance un podcast de test. Les journaux affichent « Pocket TTS prêt ». S'ils affichent « voix de secours », la
+   raison est entre parenthèses.
+
+Ensuite, Pocket fonctionne **sans réseau et sans jeton** (`HF_HUB_OFFLINE=1` est imposé à son processus, qui ne reçoit aucun
+secret du worker).
+
+### Comment une voix est fabriquée
+
+- Pocket tourne dans un processus à part, chargé une fois. Il a son propre environnement Python (`/opt/pocket`) : il demande
+  `tokenizers` < 0.22, et le lecteur de photos de secours ≥ 0.23.
+- Chaque **phrase** est générée seule : en réplique entière, Pocket avale parfois une phrase.
+- Whisper réécoute les phrases par paquets de 25 s. La comparaison se fait sur la prononciation (« 1789 » = « mille sept cent
+  quatre-vingt-neuf »). Une phrase notée sous 0,75 est refaite, 3 lectures au plus, et la meilleure est gardée. Les journaux
+  donnent le nombre de relectures et les notes, jamais le texte.
+- Volume réglé par un gain constant pour chaque voix, sans `loudnorm`.
+- Les phrases contrôlées sont gardées, chiffrées, dans `/models/voice-cache/<tâche>` : une tâche coupée reprend où elle en était.
+  Le dossier est effacé à la fin de la tâche, ou au bout de 24 h après un échec.
+- Si Pocket s'arrête, il est relancé une fois. S'il échoue encore, **tout** le fichier est lu par Kokoro et Piper, et l'élève
+  voit « Voix habituelles indisponibles ».
+
+### Mesures
+
+| Mesure | Où | Résultat |
+|---|---|---|
+| Lecture Nadine et Rémi | **Contabo, par Muse** (23/12/2026) | 51-54 s de son en 38-42 s, soit 0,75 s de calcul par seconde |
+| Mémoire, chargement | **Contabo, par Muse** | pic 2,7-2,9 Go ; ≈ 1,5 s depuis le cache |
+| Podcast de 10 min, voix seules | **Contabo, déduit par Muse** | ≈ 7,5 min |
+| Lecture, voix de test du catalogue | PC de développement | 1,4 s de calcul par seconde (plus lent que Contabo) |
+| Contrôle par Whisper « small » | PC de développement | 0,34 s de calcul par seconde |
+| Notes du contrôle | PC de développement, 10 phrases | correctes : 0,86 à 1 ; coupée en deux : 0,52 ; avalée : 0 |
+| Fils de calcul | PC de développement | 1 : 1,72 ; 2 : 1,51 ; 4 : 1,41 ; 6 : 1,46 |
+| Transcription de secours d'un cours, Whisper « small » | PC de développement | ≈ 1 min 40 par tranche de 5 min |
+
+**Durées totales estimées** (lecture mesurée par Muse + contrôle + écriture par les IA gratuites) : podcast de 10 min ≈ 9 à
+17 min, vidéo courte ≈ 2 à 5 min. L'élève peut fermer la page. L'estimation s'ajuste aux vraies durées dès la troisième
+génération du même type.
+
+**Débit :** la longueur des scripts suppose 150 mots par minute. Après un premier podcast, divise son nombre de mots par sa durée
+et règle `VOICE_WORDS_PER_MINUTE`, sinon « 10 min » peut en durer 7 ou 12.
+
+### Dépannage
+
+| Symptôme | À vérifier |
+|---|---|
+| « état de voix absent ou illisible » | chemin, propriétaire `10001`, droits `600` |
+| « modèle non chargé (LocalEntryNotFoundError) » | cache absent de `/models/hf`, ou d'une autre version : relance l'étape 2 |
+| « processus arrêté ou bloqué » | mémoire (`docker stats`), puis `POCKET_TIMEOUT` |
+| « Contrôle des voix impossible » | modèle Whisper absent : le son est livré sans contrôle |
+| Grain, souffle, voix métallique | l'enregistrement de référence : un **WAV propre**, jamais un MP3 basse qualité ; recrée l'état de voix |
+| Souffle qui monte dans les silences | ne pas ajouter de `loudnorm` : il remonte les passages faibles |
+| Beaucoup de relectures | voix de référence trop bruitée, ou texte plein de symboles |
+
+### Voix : droits et mentions
+
+- Pocket TTS par Kyutai, poids CC BY 4.0. Enregistrements sources LibriVox, domaine public. Mentions affichées dans `/cgu#voix`.
+- À l'écran, les voix s'appellent « narratrice » et « narrateur ». Les noms des lecteurs d'origine n'apparaissent jamais.
+- **À trancher avant l'ouverture.** Les [conditions d'accès au modèle](https://huggingface.co/kyutai/pocket-tts) interdisent le
+  clonage de voix sans consentement explicite et légal. Le domaine public autorise l'usage des enregistrements, mais les lecteurs
+  n'ont pas donné ce consentement précis.
+
+### Voix de secours (Kokoro et Piper) : mesures d'origine
 
 Mesures du 23/12/2026 sur le PC de développement (Windows, 6 fils de calcul), **pas sur Contabo**. « Erreurs » = part des mots mal
 reconnus par Whisper « small » quand il réécoute la voix, sur les mêmes phrases de cours.
@@ -131,23 +220,6 @@ reconnus par Whisper « small » quand il réécoute la voix, sur les mêmes phr
 | Piper `gilles` (homme) | 3,5 % | 6,6 × | écartée : 16 kHz, nasales mal lues |
 | Kokoro `am_michael` (homme américain) | 8,9 % | 0,8 × | écartée : accent |
 
-Le naturel n'a pas pu être jugé à l'oreille par l'outil qui a fait ces mesures : **écoute un podcast avant l'ouverture**.
-Hauteurs des deux voix retenues : 218 Hz et 137 Hz, donc bien distinctes.
-
-Avec le vrai moteur, sur le même PC moins chargé :
-
-| Étape | Mesure |
-|---|---|
-| Voix A | 2,2 × temps réel |
-| Voix B | 14 × temps réel |
-| Dialogue complet (pauses, volume, MP3) | 34 s de son en 10,6 s, soit **≈ 3 min pour un podcast de 10 min** |
-| Débit de parole, pauses comprises | 130 mots par minute |
-| Whisper « small » | 150 s de son en 48 s, soit ≈ 1 min 40 par tranche de 5 min |
-
-**Durées totales estimées** (écriture par les IA gratuites comprise, non mesurées sur Contabo) : podcast de 10 min ≈ 5 à 14 min,
-vidéo courte ≈ 1 min 30 à 4 min 30. Avec Azure, c'était ≈ 1 min 50 et 1 min 15. L'élève peut fermer la page : la file, la
-progression et le temps restant s'affichent dans « Mes générations », et l'estimation s'ajuste aux vraies durées dès la
-troisième génération du même type.
 
 ## 7. Limites à connaître
 
@@ -160,7 +232,11 @@ troisième génération du même type.
 
 ## 8. À compléter avant l'ouverture
 
-- `[À COMPLÉTER: vraies durées sur Contabo d'un podcast de 10 min, d'une vidéo courte et d'une tranche transcrite en local]`
+- `[À COMPLÉTER: vraies durées sur Contabo d'un podcast de 10 min et d'une vidéo courte, contrôle des voix compris, et d'une tranche transcrite en local]`
+- `[À COMPLÉTER: débit des deux voix en mots par minute, pour VOICE_WORDS_PER_MINUTE]`
+- `[À COMPLÉTER: version de pocket-tts utilisée pour créer les états de voix (attendue : 4.0.1)]`
+- `[À COMPLÉTER: décision d'Emmanuel sur le consentement au clonage demandé par Kyutai]`
+- `[À COMPLÉTER: prénoms des voix, si Emmanuel en choisit à la place de « narratrice » et « narrateur »]`
 - `[À COMPLÉTER: version exacte de LiteLLM installée]`
 - `[À COMPLÉTER: limites exactes du compte Groq (console → Limits)]`
 - `[À COMPLÉTER: accord de sous-traitance (DPA) et garanties de transfert hors UE de Groq, Cloudflare et OpenRouter, à lire et accepter par l'éditeur]`

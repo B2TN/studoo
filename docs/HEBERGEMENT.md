@@ -31,6 +31,8 @@
 | Texte (script, fiche, exercices) | LLM open source (Qwen 7-8B) | *estimé* : 3-6 mots/s sur CPU, 40-80 sur GPU | CPU ≈ 8 min · GPU < 1 min | CPU ≈ 25 min · GPU ≈ 2 min |
 | Transcription 1 h de cours | **faster-whisper** + diarisation | *estimé* : CPU ≈ 1-2 h · GPU ≈ 3-5 min | | |
 
+*Mesures d'une étude de novembre ; les voix utilisées aujourd'hui sont décrites dans [CONTABO.md](CONTABO.md).*
+
 *(un cœur de serveur gratuit est souvent 1,5 à 2 fois plus lent que ce PC : multiplier en conséquence)*
 
 **Lecture :** sur CPU seul (plan B), une vidéo de 30 min = script (≈ 25 min) + voix (≈ 20-40 min) + rendu (≈ 10-15 min)

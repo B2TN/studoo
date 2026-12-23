@@ -12,11 +12,11 @@ Une tâche = attente (file, une tâche à la fois ; pause si les IA gratuites so
 from datetime import datetime
 
 # (secondes fixes, secondes par unité) pour le bas et le haut de la fourchette.
-# Voix mesurées le 23/12/2026 sur un PC : 1 min de dialogue en ≈ 18 s, 1 min de voix seule en ≈ 27 s. Le reste (écriture
-# par les IA gratuites, processeur de Contabo plus lent) est estimé large : l'historique réel prend vite le relais.
+# Voix mesurées sur le serveur Contabo (Muse, 23/12/2026) : 1 min de son en ≈ 45 s. S'y ajoutent le contrôle de chaque phrase
+# (≈ 20 s par minute, mesuré sur un PC) et l'écriture par les IA gratuites, estimée large. L'historique réel prend vite le relais.
 PRIORS = {
-    "podcast": ((45, 25), (120, 70)),      # unité : minute de podcast demandée
-    "video": ((20, 30), (90, 90)),         # unité : minute de vidéo
+    "podcast": ((45, 50), (180, 85)),    # unité : minute de podcast demandée
+    "video": ((30, 50), (120, 85)),      # unité : minute de vidéo
     "fiche": ((10, 1), (60, 10)),       # unité : 1 000 caractères de cours
     "exercices": ((15, 1), (90, 12)),   # unité : 1 000 caractères de cours
     "correction": ((15, 8), (90, 40)),   # unité : photo de copie

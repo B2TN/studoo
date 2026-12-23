@@ -1,4 +1,4 @@
-"""Voix de synthèse françaises open source, sur le processeur. Choisies sur mesures (docs/CONTABO.md, « Voix »).
+"""Voix de SECOURS (Pocket TTS est la voix principale : pocket.py) et outils de son. Mesures : docs/CONTABO.md, « Voix ».
 
 - A (animatrice, et voix des vidéos) : Kokoro 82M, voix « siwis » : la mieux comprise, mais la plus lente.
 - B (animateur) : Piper « upmc-medium », locuteur « pierre » (CC BY-SA 4.0) : Kokoro n'a pas de voix d'homme française.
@@ -15,6 +15,7 @@ from . import settings
 
 RATE = 24000
 PACE = 0.95
+LEVEL = 0.23  # volume moyen de la parole ≈ −16 LUFS (vérifié avec ebur128)
 PIPER_VOICE, PIPER_SPEAKER = "upmc-medium", "pierre"
 PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR"
 KOKORO_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
@@ -79,6 +80,43 @@ def say(text: str, speaker: str = "A") -> np.ndarray:
 
 def silence(seconds: float) -> np.ndarray:
     return np.zeros(int(RATE * seconds), dtype=np.float32)
+
+
+def _loud_parts(audio: np.ndarray) -> np.ndarray:
+    """Volume (efficace) de chaque tranche de 20 ms."""
+    size = RATE // 50
+    blocks = audio[:len(audio) // size * size].reshape(-1, size)
+    return np.sqrt(np.mean(blocks ** 2, axis=1))
+
+
+def trim(audio: np.ndarray) -> np.ndarray:
+    """Retire le silence autour d'une phrase (≈ 0,3 s avant et 0,45 s après avec Pocket) : les pauses sont ajoutées ensuite."""
+    size, loud = RATE // 50, _loud_parts(audio)
+    voiced = np.nonzero(loud > 0.03 * loud.max(initial=0))[0]
+    return audio[max(0, voiced[0] - 4) * size:(voiced[-1] + 7) * size] if len(voiced) else audio
+
+
+def fade(audio: np.ndarray, seconds: float = 0.008) -> np.ndarray:
+    """Début et fin en fondu : pas de clic entre une phrase et un silence."""
+    ramp = np.linspace(0, 1, min(int(RATE * seconds), len(audio) // 2), dtype=np.float32)
+    out = audio.copy()
+    out[:len(ramp)] *= ramp
+    out[len(out) - len(ramp):] *= ramp[::-1]
+    return out
+
+
+def level(audios: list[np.ndarray], target: float = LEVEL, most: float = 12.0) -> list[np.ndarray]:
+    """Même volume pour chaque voix (≈ −16 LUFS), par un gain CONSTANT sur toute la piste.
+
+    Pas de loudnorm ici : il remonte les passages faibles, donc le souffle et le grain de la voix. Les rares pointes qui
+    dépassent sont retenues à l'encodage (media.LIMITER).
+    """
+    loud = _loud_parts(np.concatenate(audios))
+    speech = loud[loud > 0.1 * loud.max(initial=0)]
+    if not len(speech):
+        return audios
+    gain = min(target / float(np.sqrt(np.mean(speech ** 2))), most)
+    return [audio * gain for audio in audios]
 
 
 def to_wav_bytes(audio: np.ndarray) -> bytes:

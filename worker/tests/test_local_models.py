@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("STUDOO_TEST_MODELS"), reason
 
 def test_short_dialogue_is_spoken_then_understood():
     mp3, notice = voices.synthesize([("A", "La photosynthèse a lieu dans les chloroplastes."), ("B", "Et la plante respire aussi la nuit.")])
-    assert notice == "" and 4 < len(mp3) * 8 / 96000 < 15
+    assert notice in ("", voices.NOTICE_BACKUP) and 4 < len(mp3) * 8 / 96000 < 15
     text = " ".join(s["text"] for s in whisper.transcribe(mp3)["segments"]).lower()
     assert "photosynth" in text and "respire" in text
 

@@ -52,7 +52,7 @@ def test_double_click_returns_the_same_job(logged):
 def test_old_voice_option_is_ignored_and_eta_is_given(logged):
     job = logged.post("/api/jobs", json=_job(options={"minutes": 20, "voice": "vivienne-remy"})).json()["job"]
     eta = job["eta"]
-    assert 30 <= eta["low"] < eta["high"] <= 1800 and eta["ahead"] == 0 and eta["late"] is False
+    assert 30 <= eta["low"] < eta["high"] <= 2000 and eta["ahead"] == 0 and eta["late"] is False
     with db.get_engine().connect() as conn:
         row = conn.execute(db.jobs.select().where(db.jobs.c.id == job["id"])).mappings().one()
     assert row["size"] == 20 and "voice" not in open_payload(get_settings().job_secret, row["payload"])["options"]

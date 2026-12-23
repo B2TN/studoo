@@ -48,12 +48,15 @@ MP3_ARGS = ["-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "96k",
 MP3_BYTES_PER_SECOND = 96_000 / 8
 
 
-def mp3(audio) -> bytes:
+LIMITER = "volume=2,alimiter=limit=0.84:level=false"  # le son arrive à moitié volume : ses pointes tiennent dans le WAV
+
+
+def mp3(audio, *filters: str) -> bytes:
     """Son (float32 24 kHz) → MP3 96 kbit/s."""
     with tempfile.TemporaryDirectory() as tmp:  # dossier temporaire supprimé automatiquement
         wav, out = Path(tmp) / "in.wav", Path(tmp) / "out.mp3"
         wav.write_bytes(to_wav_bytes(audio))
-        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(wav), *MP3_ARGS, str(out)], check=True)
+        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(wav), *(["-af", ",".join(filters)] if filters else []), *MP3_ARGS, str(out)], check=True)
         return out.read_bytes()
 
 

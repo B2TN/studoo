@@ -10,7 +10,7 @@ from io import BytesIO
 
 from studoo.services.litellm import AIError
 
-from . import queue, settings, writer
+from . import pocket, queue, settings, writer
 
 log = logging.getLogger(__name__)
 PROMPT = ("Recopie fidèlement tout le texte de cette page (manuscrit ou imprimé), dans l'ordre, en Markdown. "
@@ -22,6 +22,7 @@ NOTICE_LOCAL = "Quota gratuit de lecture des photos atteint : lu par le lecteur 
 
 @lru_cache(maxsize=1)
 def _model():
+    pocket.stop()  # ≈ 3 Go rendus avant d'en prendre 5 ; les voix se rechargent en quelques secondes au besoin
     import torch
     from transformers import AutoModelForImageTextToText, AutoProcessor
     torch.set_num_threads(settings.THREADS)
@@ -49,6 +50,13 @@ def read_page(image_b64: str) -> str:
 
 def read_pages(payload: dict, report, start: float, span: float) -> tuple[list[str], bool]:
     """Texte de chaque photo (une demande par page) ; renvoie aussi « lu en partie par le lecteur local ? »."""
+    try:
+        return _read_pages(payload, report, start, span)
+    finally:
+        _model.cache_clear()  # ≈ 5 Go rendus : la tâche suivante peut avoir besoin des voix (≈ 3 Go)
+
+
+def _read_pages(payload: dict, report, start: float, span: float) -> tuple[list[str], bool]:
     pages, texts, local = payload["images"], [], False
     for i, img in enumerate(pages):
         report(start + span * i / len(pages), f"Lecture de la page {i + 1}/{len(pages)}")

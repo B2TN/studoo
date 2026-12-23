@@ -11,13 +11,19 @@ RUN pip install --no-cache-dir torch torchvision --index-url https://download.py
     && pip install --no-cache-dir "transformers>=5,<6" accelerate
 COPY worker/requirements.txt worker/requirements.txt
 RUN pip install --no-cache-dir -r worker/requirements.txt
+# Voix principales (Pocket TTS) : environnement à part, qui réutilise PyTorch mais garde ses propres versions de tokenizers
+# et huggingface-hub, incompatibles avec celles de transformers.
+COPY worker/requirements-pocket.txt worker/requirements-pocket.txt
+RUN python -m venv --system-site-packages /opt/pocket \
+    && /opt/pocket/bin/pip install --no-cache-dir -r worker/requirements-pocket.txt
 
 # Code : le worker réutilise la base de données et les schémas de l'API
 COPY backend/studoo backend/studoo
 COPY worker/studoo_worker worker/studoo_worker
 ENV PYTHONPATH="/app/backend:/app/worker" PYTHONUNBUFFERED=1 MODELS_DIR=/models HF_HOME=/models/hf
 
-# Modèles (≈ 1 Go de voix et Whisper, ≈ 5 Go avec le lecteur de photos de secours) : téléchargés au premier besoin dans
+# Ni jeton Hugging Face ni état de voix ici : les états se posent sur le volume (docs/CONTABO.md, « Voix »).
+# Modèles (≈ 1,7 Go de voix et Whisper, ≈ 5 Go avec le lecteur de photos de secours) : téléchargés au premier besoin dans
 # /models. Un volume monté là évite de les reprendre à chaque redémarrage.
 USER studoo
 VOLUME /models

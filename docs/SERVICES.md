@@ -31,7 +31,7 @@
 | [Notifications web (VAPID)](https://developer.mozilla.org/fr/docs/Web/API/Push_API) | Prévenir l'élève quand une génération est prête | Gratuit (services de notification des navigateurs : Google, Mozilla, Apple). |
 | [Brevo (e-mail de secours) — non activé](https://app.brevo.com/) | E-mail « c'est prêt » si les notifications sont refusées | Offre gratuite : 300 e-mails/jour. Aujourd'hui NON configuré : aucun e-mail n'est envoyé. |
 | [Annuaires publics (data.gouv)](https://data.education.gouv.fr/explore/dataset/fr-en-annuaire-education/) | Trouver son lycée ou son université | Gratuits, sans clé (licence ouverte). |
-| [Hugging Face (modèles open source)](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) | Téléchargement des modèles Whisper, Kokoro, Piper (voix) et Qwen3-VL (secours pour les photos) | Gratuit, sans compte (licence Apache 2.0 des modèles). |
+| [Hugging Face (modèles open source)](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) | Téléchargement des modèles : Pocket TTS (voix), Kokoro et Piper (voix de secours), Whisper et Qwen3-VL (secours pour les photos) | Gratuit. Pocket TTS (poids CC BY 4.0) demande un compte et un jeton de lecture, une seule fois ; les autres modèles, aucun compte. |
 | [Google Gemini (clés personnelles des élèves)](https://aistudio.google.com/apikey) | Option : un élève peut utiliser SA clé pour certaines fonctionnalités | Gratuit pour l'élève (quota de son compte Google). Aucune clé du site. |
 
 ## Contabo (serveur studoo)
@@ -100,11 +100,11 @@
 ## Serveur de tâches (conteneur studoo-worker)
 
 - **Rôle :** Fabrique podcasts, vidéos, exercices, corrections et lectures de photos ; voix et Whisper de secours
-- **Fonctionnement :** Lit la file dans la base toutes les 5 secondes, une tâche à la fois. Écrit le script par sections, le fait lire par des voix locales, range le résultat dans le Drive, prévient l'élève.
+- **Fonctionnement :** Lit la file dans la base toutes les 5 secondes, une tâche à la fois. Écrit le script par sections, le fait lire phrase par phrase par des voix locales (Pocket TTS) contrôlées par Whisper, range le résultat dans le Drive, prévient l'élève.
 - **Offre gratuite :** Tourne sur le serveur Contabo, sans service extérieur pour les voix.
-- **Configuration (sans secrets) :** Mêmes variables LITELLM_* et STUDOO_* que l'API, plus JOB_SECRET, WHISPER_PORT, WHISPER_MODEL, MODELS_DIR, THREADS.
+- **Configuration (sans secrets) :** Mêmes variables LITELLM_* et STUDOO_* que l'API, plus JOB_SECRET, WHISPER_PORT, WHISPER_MODEL, MODELS_DIR, THREADS et POCKET_*.
 - **Où trouver quoi :** [Guide](https://github.com/B2TN/studoo/blob/main/docs/CONTABO.md)
-- **En cas de panne :** Générations bloquées « en file d'attente » : IA saturées (reprise automatique) ou conteneur arrêté (regarde son état de santé et ses journaux).
+- **En cas de panne :** Générations bloquées « en file d'attente » : IA saturées (reprise automatique) ou conteneur arrêté (regarde son état de santé et ses journaux). « Voix de secours » sur un podcast : Pocket TTS ou un état de voix manque.
 
 ## GitHub
 
@@ -162,11 +162,11 @@
 
 ## Hugging Face (modèles open source)
 
-- **Rôle :** Téléchargement des modèles Whisper, Kokoro, Piper (voix) et Qwen3-VL (secours pour les photos)
+- **Rôle :** Téléchargement des modèles : Pocket TTS (voix), Kokoro et Piper (voix de secours), Whisper et Qwen3-VL (secours pour les photos)
 - **Fonctionnement :** Téléchargés une seule fois par le serveur de tâches, puis exécutés sur sa propre machine : aucune donnée n'est envoyée à Hugging Face.
-- **Offre gratuite :** Gratuit, sans compte (licence Apache 2.0 des modèles).
-- **Configuration (sans secrets) :** OCR_MODEL, WHISPER_MODEL (worker/studoo_worker/settings.py) ; modèles gardés dans MODELS_DIR sur le serveur de tâches.
-- **Où trouver quoi :** [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) · [Whisper small (CTranslate2)](https://huggingface.co/Systran/faster-whisper-small)
+- **Offre gratuite :** Gratuit. Pocket TTS (poids CC BY 4.0) demande un compte et un jeton de lecture, une seule fois ; les autres modèles, aucun compte.
+- **Configuration (sans secrets) :** POCKET_MODEL, OCR_MODEL, WHISPER_MODEL (worker/studoo_worker/settings.py) ; modèles gardés dans MODELS_DIR sur le serveur de tâches.
+- **Où trouver quoi :** [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) · [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) · [Whisper small (CTranslate2)](https://huggingface.co/Systran/faster-whisper-small)
 - **En cas de panne :** Premier téléchargement impossible : les voix et les secours échouent avec un message ; réessaie plus tard.
 
 ## Google Gemini (clés personnelles des élèves)

@@ -13,7 +13,7 @@ from sqlalchemy import or_, select, update
 from studoo import db
 from studoo.jobcrypto import open_payload, seal_payload
 
-from . import settings
+from . import settings, voicecache
 
 MAX_WAITS = 12  # attentes de 5, 10, 20, 40 puis 60 min : ≈ 9 h au plus, puis échec avec un message clair
 
@@ -103,6 +103,7 @@ def is_cancelled(job_id: str) -> bool:
 
 
 def finish(job_id: str, file_id: str, name: str, note: str = "") -> None:
+    voicecache.forget(job_id)
     with db.get_engine().begin() as conn:
         conn.execute(update(db.jobs).where(db.jobs.c.id == job_id).values(
             status="done", progress=100, step="Terminé", payload=None,  # contenu et jeton effacés
@@ -120,6 +121,7 @@ def fail(job_id: str, error: str, *, final: bool = False, attempts: int = 0) -> 
 
 def purge() -> None:
     """Efface le contenu des tâches échouées depuis plus de 24 h (minimum de données gardées)."""
+    voicecache.purge(settings.KEEP_FAILED_HOURS * 3600)
     limit = db.now() - timedelta(hours=settings.KEEP_FAILED_HOURS)
     with db.get_engine().begin() as conn:
         conn.execute(update(db.jobs).where(db.jobs.c.status.in_(["failed", "cancelled"]),

@@ -12,7 +12,7 @@ import traceback
 
 from studoo.services.litellm import AIError
 
-from . import notify, pipelines, queue, whisper
+from . import notify, pipelines, queue, voicecache, whisper
 
 log = logging.getLogger("studoo.worker")
 KEEP_ALIVE_SECONDS = 300
@@ -56,6 +56,7 @@ def process_one() -> bool:
     try:
         file_id, name, note = pipelines.run(job, payload, report)
     except pipelines.Cancelled:
+        voicecache.forget(job["id"])
         log.info("Tâche %s annulée par l'élève", job["id"])
         return True
     except AIError as exc:

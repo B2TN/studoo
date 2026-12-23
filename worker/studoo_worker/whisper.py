@@ -1,4 +1,4 @@
-"""Whisper local (secours de transcription) : petit service HTTP privé, joignable seulement par l'API Studoo.
+"""Whisper local : contrôle des voix (listen), et secours de transcription par un petit service HTTP privé, joignable seulement par l'API Studoo.
 
     POST /transcribe   audio brut dans le corps → {"duration", "segments"}   (mot de passe dérivé de JOB_SECRET)
     GET  /health       200 si la boucle du serveur de tâches est vivante (HEALTHCHECK Docker)
@@ -16,11 +16,13 @@ from io import BytesIO
 
 from studoo.services.speech import whisper_token
 
-from . import settings
+from . import settings, tts
 
 log = logging.getLogger("studoo.whisper")
 MAX_BYTES = 5 * 1024 * 1024
 BUSY_RETRY = 60
+SHORT_WAIT = 15   # le contrôle des voix occupe Whisper quelques secondes à la fois : l'API patiente au lieu d'échouer
+LONG_WAIT = 300
 DEAD_AFTER = 900  # la boucle principale donne signe de vie au moins toutes les 5 min (voir __main__)
 _one_at_a_time = threading.Lock()
 alive_at = time.monotonic()
@@ -43,6 +45,16 @@ def transcribe(audio: bytes) -> dict:
     return {"duration": info.duration, "segments": [
         {"start": s.start, "end": s.end, "text": s.text, "no_speech_prob": s.no_speech_prob, "avg_logprob": s.avg_logprob}
         for s in segments]}
+
+
+def listen(audio) -> str:
+    """Ce que Whisper entend dans un son du worker (float32 24 kHz)."""
+    if not _one_at_a_time.acquire(timeout=LONG_WAIT):
+        raise TimeoutError("Whisper occupé")
+    try:
+        return " ".join(s["text"] for s in transcribe(tts.to_wav_bytes(audio))["segments"])
+    finally:
+        _one_at_a_time.release()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -75,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
             self.rfile.read(max(0, min(size, 65536)))  # sinon Windows et Linux coupent avant que la réponse soit lue
             return self._send(refused, {"error": "refusé"})
         audio = self.rfile.read(size)  # toujours lu : répondre avant la fin de l'envoi couperait la connexion
-        if not _one_at_a_time.acquire(blocking=False):
+        if not _one_at_a_time.acquire(timeout=SHORT_WAIT):
             return self._send(503, {"error": "occupé"}, {"Retry-After": str(BUSY_RETRY)})
         started = time.monotonic()
         try:

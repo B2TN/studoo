@@ -1,0 +1,8 @@
+# Pocket TTS (Kyutai), dans son propre environnement /opt/pocket : voir worker/Dockerfile.
+# tokenizers 0.21 impose huggingface-hub < 1 ; transformers 5 (lecteur de photos de secours) impose tokenizers >= 0.23.
+pocket-tts==4.0.1
+tokenizers==0.21.4
+huggingface-hub==0.36.2
+sentencepiece==0.2.3
+scipy==1.18.1
+einops==0.8.2

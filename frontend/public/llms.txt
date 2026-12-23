@@ -5,7 +5,7 @@
 - Adresse : https://studoo-app.vercel.app/
 - Prix : gratuit, sans abonnement ni publicité ; limites quotidiennes par élève (détail à jour : https://studoo-app.vercel.app/rgpd#limites).
 - Connexion : compte Google (le stockage se fait dans le Google Drive de l'élève, autorisation « drive.file » : Studoo ne voit que ses propres fichiers).
-- IA : offres gratuites de Groq (transcription, écriture, lecture des photos), Cloudflare et OpenRouter (secours pour l'écriture) ; sur le serveur de Studoo : voix Kokoro et Piper, Whisper et Qwen3-VL en secours. Google Gemini seulement avec la clé personnelle d'un élève qui le choisit.
+- IA : offres gratuites de Groq (transcription, écriture, lecture des photos), Cloudflare et OpenRouter (secours pour l'écriture) ; sur le serveur de Studoo : voix Pocket TTS (Kokoro et Piper en secours), Whisper et Qwen3-VL en secours. Google Gemini seulement avec la clé personnelle d'un élève qui le choisit.
 - Langue : français.
 - Éditeur : BastosDev (projet étudiant, code source public : https://github.com/B2TN/studoo).
 
