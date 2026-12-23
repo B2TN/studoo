@@ -5,7 +5,6 @@ ET coché la fonctionnalité concernée dans ses préférences (voir services/us
 La clé passe dans un en-tête HTTP (jamais dans l'adresse) et n'apparaît dans aucun journal.
 """
 import base64
-import json
 import logging
 from typing import TypeVar
 
@@ -14,6 +13,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from ..config import get_settings
+from . import litellm
 
 log = logging.getLogger("studoo.ai")
 T = TypeVar("T", bound=BaseModel)
@@ -54,6 +54,7 @@ async def generate_json(*, key: str, schema: type[T], prompt: str, system: str =
         raise _error(res)
     try:
         out = res.json()["candidates"][0]["content"]["parts"]
-        return schema.model_validate(json.loads("".join(p.get("text", "") for p in out)))
+        value, _ = litellm.parse("".join(p.get("text", "") for p in out), schema.model_json_schema())
+        return schema.model_validate(value)
     except (KeyError, IndexError, ValueError) as exc:
         raise HTTPException(502, detail={"code": "ai_bad_output", "message": "Réponse de Gemini illisible. Réessaie."}) from exc

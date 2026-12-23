@@ -141,3 +141,19 @@ def test_long_sheets_are_graded_in_groups_without_losing_a_question(sheet_doc):
     groups = exercises._groups(many)
     assert [q["label"] for g in groups for ex in g for q in ex["questions"]] == [str(i) for i in range(15)]
     assert len(groups) == 3 and {"exercices", "correction"} <= set(pipelines.PIPELINES)
+
+
+def test_usual_slips_of_free_models_do_not_reject_a_whole_sheet_or_correction():
+    raw = fake_sheet()
+    raw["exercises"][0]["questions"][0].update(choices=None, points="3", source="1", label=1)
+    doc, why = litellm.parse(json.dumps(raw), exercises.SHEET_SCHEMA)
+    question = doc["exercises"][0]["questions"][0]
+    assert why == "" and question["choices"] == [] and question["points"] == 3 and question["source"] == 1
+    done = {"label": "1", "read_answer": "8", "points_obtained": "1,5", "verdict": "Juste", "errors": None, "comment": "Bien."}
+    raw = {"readable": True, "questions": [done], "to_review": None, "general_comment": "Continue."}
+    out, why = litellm.parse(json.dumps(raw), exercises.CORRECTION_SCHEMA)
+    assert why == "" and out["questions"][0] | {"points_obtained": 1.5, "verdict": "juste", "errors": []} == out["questions"][0]
+    # Une note ou un verdict ambigu n'est jamais deviné.
+    for wrong in ({"verdict": "partiellement juste"}, {"points_obtained": "1 ou 2"}, {"points_obtained": None}):
+        assert litellm.parse(json.dumps({**raw, "questions": [{**done, **wrong}]}), exercises.CORRECTION_SCHEMA)[0] is None
+    assert litellm.parse(json.dumps({**raw, "questions": None}), exercises.CORRECTION_SCHEMA)[0] is None

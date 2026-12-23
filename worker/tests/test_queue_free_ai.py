@@ -105,3 +105,22 @@ def test_database_outage_pauses_the_loop_instead_of_crashing(monkeypatch):
     except Stop:
         pass
     assert len(calls) == 3
+
+
+def test_failure_message_only_after_all_tries_and_written_parts_are_kept(monkeypatch):
+    jid = add_job()
+    written, sent = [], []
+
+    def work(payload, report):
+        queue.step(payload, "p0", lambda: written.append(1) or {"n": 0})
+        raise litellm.AIError("ai_bad_output", "Réponse de l'IA illisible. Réessaie.")
+
+    monkeypatch.setattr(pipelines, "PIPELINES", {"podcast": work})
+    monkeypatch.setattr(notify, "_push", lambda *a: sent.append(1) or 1)
+    for _ in range(settings.MAX_ATTEMPTS - 1):
+        main.process_one()
+        assert get(jid)["status"] == "queued" and not sent
+    main.process_one()
+    row = get(jid)
+    assert row["status"] == "failed" and "illisible" in row["error"] and written == [1] and sent == [1]
+    assert open_payload(settings.JOB_SECRET, row["payload"])["parts"] == {"p0": {"n": 0}}  # « Relancer » repart de là

@@ -8,6 +8,7 @@ import pytest
 
 from studoo.config import Settings, get_settings
 from studoo.services import litellm
+from studoo.services.schemas import VideoScript
 
 KEY = "cle-litellm-de-test"
 SCHEMA = {"type": "object", "required": ["title", "lines"], "properties": {
@@ -110,10 +111,10 @@ def test_unreachable_or_slow_proxy_is_a_clear_retryable_error(proxy, failure):
     assert exc.value.code == "ai_unreachable" and exc.value.retry_in > 0 and len(proxy.seen) <= 2
 
 
-def test_malformed_answer_is_asked_again_once(proxy):
+def test_malformed_answer_is_asked_again(proxy):
     proxy.replies = [answer("Voici ton script : {pas du json"), answer(GOOD)]
     assert ask() == GOOD
-    proxy.replies = [answer({"title": "sans les répliques"}), answer({"title": "x", "lines": [{"who": "C"}]})]
+    proxy.replies = [answer({"title": "sans les répliques"}), answer({"title": "x", "lines": [{"who": "C"}]}), answer("non")]
     with pytest.raises(litellm.AIError) as exc:
         ask()
     assert exc.value.code == "ai_bad_output"
@@ -204,4 +205,82 @@ def test_unknown_model_answered_400_is_a_configuration_problem(proxy):
 
 def test_a_lesson_number_must_be_a_whole_number():
     schema = {"type": "object", "properties": {"source": {"type": "integer"}}, "required": ["source"]}
-    assert litellm.conforms({"source": 1}, schema) and not litellm.conforms({"source": 1.0}, schema)
+    assert litellm.problem({"source": 1}, schema) == "" and litellm.problem({"source": 1.0}, schema) == "source"
+
+
+# ---------- Réponses hors format des modèles gratuits ----------
+SLIDE = {"title": "Calcul", "bullets": ["un"], "doodle": "idea", "narration": "On calcule."}
+VIDEO = {"title": "Suites", "slides": [SLIDE]}
+
+
+def cut(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("text, expected", [
+    (cut(VIDEO).replace('"un"]', '"un",]').replace("}]}", "},]}"), VIDEO),                       # virgules en trop
+    (cut(VIDEO)[:-1], VIDEO),                                                                   # accolade finale oubliée
+    ("```json\n" + cut(VIDEO)[:-2] + "\n```", VIDEO),                                           # idem, dans un bloc
+    (cut(VIDEO).replace("On calcule.", "On\ncalcule."), {**VIDEO, "slides": [{**SLIDE, "narration": "On\ncalcule."}]}),
+    ("<think>Je fais {title: ...}</think>" + cut(VIDEO) + " Voilà {fini} !", VIDEO),             # réflexion et texte autour
+    (cut({"video": VIDEO}), VIDEO),                                                              # rangé dans un objet de trop
+    (cut(VIDEO).replace("On calcule.", r"On calcule \(u_n\) et \frac{1}{2}."),
+     {**VIDEO, "slides": [{**SLIDE, "narration": r"On calcule \(u_n\) et \frac{1}{2}."}]}),      # formule LaTeX mal échappée
+    (cut({**VIDEO, "slides": [{**SLIDE, "doodle": "plante"}]}), VIDEO),                          # dessin inventé : décor par défaut
+    (cut({**VIDEO, "slides": [{**SLIDE, "doodle": "Idea", "bullets": "un"}]}), VIDEO),           # casse, puce seule sans liste
+])
+def test_repairable_answers_need_no_second_request(proxy, text, expected):
+    proxy.replies = [answer(text)]
+    assert asyncio.run(litellm.chat_json("Vidéo.", VideoScript.model_json_schema())) == expected
+    assert len(proxy.seen) == 1
+
+
+@pytest.mark.parametrize("given, kind, expected", [
+    ("2", {"type": "integer"}, 2), (1.0, {"type": "integer"}, 1), ("2,5", {"type": "number"}, 2.5),
+    (3, {"type": "string"}, "3"), ("true", {"type": "boolean"}, True), ("Élève B", {"enum": ["A", "B"]}, "B"),
+    ("Définition", {"enum": ["definition", "list"]}, "definition"), (None, {"type": "array", "default": []}, []),
+    # Le sens n'est pas deviné : ces valeurs restent fausses et l'IA est redemandée.
+    ("partiellement juste", {"enum": ["juste", "partiel"]}, None), ("A et B", {"enum": ["A", "B"]}, None),
+    ("deux", {"type": "integer"}, None), (1.5, {"type": "integer"}, None), (None, {"type": "array"}, None),
+    (True, {"type": "integer"}, None), ([], {"type": "array", "minItems": 3}, None), (" ", {"type": "string", "minLength": 9}, None),
+])
+def test_values_are_converted_only_when_the_meaning_is_certain(given, kind, expected):
+    schema = {"type": "object", "properties": {"x": kind}, "required": ["x"]}
+    value, why = litellm.parse(json.dumps({"x": given}), schema)
+    assert (value, why) == (None, "champ « x » absent ou invalide") if expected is None else value == {"x": expected}
+
+
+def test_cut_answer_is_never_closed_by_hand_and_gets_more_room(proxy):
+    long = httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": cut(GOOD)[:-1]}}]})
+    proxy.replies = [long, answer(GOOD)]
+    assert ask(max_tokens=1000) == GOOD
+    first, second = (body(r)["max_tokens"] for r in proxy.seen)
+    assert first < second <= litellm.MOST_TOKENS
+
+
+def test_second_try_is_simpler_and_says_what_was_wrong(proxy):
+    proxy.replies = [answer({"title": "sans les répliques"}), answer(GOOD)]
+    assert ask(simple="Consigne courte.") == GOOD
+    first, second = (body(r)["messages"] for r in proxy.seen)
+    assert first[1]["content"] == "Écris un script." and second[1]["content"] == "Consigne courte."
+    assert "champ « lines »" in second[0]["content"] and "$defs" in first[0]["content"] and "$defs" not in second[0]["content"]
+    assert '{"title":"…","lines":[{"who":"A"}]}' in first[0]["content"] and '"who":"A"' in second[0]["content"]
+
+
+def test_plain_text_every_time_fails_cleanly_after_bounded_tries(proxy, caplog):
+    caplog.set_level(logging.INFO, logger="studoo")
+    proxy.replies = [answer("Désolé, voici le cours secret de Zoé en texte libre.")] * 9
+    with pytest.raises(litellm.AIError) as exc:
+        ask()
+    assert exc.value.code == "ai_bad_output" and len(proxy.seen) == litellm.FORMAT_TRIES == 3
+    assert "Zoé" not in caplog.text and "pas de JSON" in caplog.text
+
+
+def test_the_example_copied_back_is_not_an_answer(proxy):
+    proxy.replies = [answer({"title": "…", "lines": [{"who": "A"}]}), answer(GOOD)]
+    assert ask() == GOOD and len(proxy.seen) == 2
+
+
+def test_refused_format_does_not_use_up_the_other_tries(proxy):
+    proxy.replies = [answer("json_validate_failed", 400), answer("texte"), answer("texte"), answer(GOOD)]
+    assert ask() == GOOD

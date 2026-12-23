@@ -124,7 +124,7 @@ def test_real_server_speaks_the_protocol_and_hides_details(monkeypatch, tmp_path
     ("Sans point final", ["Sans point final"]),
 ])
 def test_lines_are_cut_into_sentences(text, expected):
-    assert voices._sentences(text) == expected
+    assert voices.sentences(text) == expected
 
 
 def test_swallowed_sentence_alone_is_redone(engine, said, monkeypatch):
@@ -230,7 +230,7 @@ def test_progress_tells_the_time_left_and_never_goes_back():
     progress = pipelines._voice_progress(lambda p, s: seen.append((p, s)), 1500, 94)
     progress(0.5)
     progress(1)
-    assert [p for p, _ in seen] == [25, 59.5, 94] and "encore ≈ 11 min" in seen[0][1]
+    assert [p for p, _ in seen] == [25, 59.5, 94] and "encore ≈ 8 min" in seen[0][1]
 
 
 def test_fades_remove_clicks():

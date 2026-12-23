@@ -65,7 +65,7 @@ def _gemini(groups: list[list[tuple[str, str]]], key: str) -> list[bytes]:
 
 
 # ---------- Voix du serveur ----------
-def _sentences(text: str) -> list[str]:
+def sentences(text: str) -> list[str]:
     """Coupe après « . ! ? … » quand une majuscule, un chiffre ou un guillemet suit, sauf après « M. » ou « Dr. »."""
     return [s for s in re.split(r"(?:(?<=[.!?…])|(?<=[.!?…]\s»))(?<!\bM\.)(?<!\bMM\.)(?<!\b[DP]r\.)\s+(?=[«\"“(—–-]?\s*[A-ZÀ-ÖØ-ÞŒ0-9])",
                                 text.strip()) if s]
@@ -77,22 +77,22 @@ def _assemble(groups: list[list[tuple[str, str]]], sound) -> list:
     for group in groups:
         parts = [tts.silence(0)]
         for who, text in group:
-            for sentence in _sentences(text):
+            for sentence in sentences(text):
                 parts += [sound(who, sentence), tts.silence(SENTENCE_PAUSE)]
             parts.append(tts.silence(TURN_PAUSE))
         yield np.concatenate(parts)
 
 
 def _pocket(groups: list[list[tuple[str, str]]], job_id: str, progress) -> list[bytes]:
-    sentences = [(who, s) for group in groups for who, text in group for s in _sentences(text)]
-    spoken = [i for i, (_, s) in enumerate(sentences) if any(c.isalnum() for c in s)]
-    speakers = {sentences[i][0] for i in spoken}
+    said = [(who, s) for group in groups for who, text in group for s in sentences(text)]
+    spoken = [i for i, (_, s) in enumerate(said) if any(c.isalnum() for c in s)]
+    speakers = {said[i][0] for i in spoken}
     pocket.check_ready(speakers)
-    audios = dict(zip(spoken, map(tts.trim, narrator.read([sentences[i] for i in spoken], job_id, progress))))
+    audios = dict(zip(spoken, map(tts.trim, narrator.read([said[i] for i in spoken], job_id, progress))))
     for who in speakers:
-        mine = [i for i in spoken if sentences[i][0] == who]
+        mine = [i for i in spoken if said[i][0] == who]
         audios.update(zip(mine, tts.level([audios[i] for i in mine])))
-    order = iter(range(len(sentences)))
+    order = iter(range(len(said)))
     return [media.mp3(audio / 2, media.LIMITER) for audio in _assemble(
         groups, lambda who, sentence: tts.fade(audios.get(next(order), tts.silence(0))))]
 

@@ -63,7 +63,7 @@ par Groq : webm, ogg, mp4, m4a, mp3, wav, flac. Un son `aac` brut va directement
 | `POCKET_VOICE_A`, `POCKET_VOICE_B` | | ✔ | chemins des états de voix (section 6) |
 | `POCKET_ENABLED`, `POCKET_THREADS`, `POCKET_TIMEOUT` | | ✔ | `1`, `4`, `120` (secondes pour une phrase) |
 | `POCKET_MODEL`, `POCKET_PYTHON`, `HF_HOME` | | ✔ | `french_24l`, `/opt/pocket/bin/python`, `/models/hf` (réglés par l'image) |
-| `VIDEO_VOICE`, `VOICE_WORDS_PER_MINUTE` | | ✔ | `A` (narratrice) ou `B` ; `150` (section 6) |
+| `VIDEO_VOICE`, `VOICE_WORDS_PER_MINUTE` | | ✔ | `A` (narratrice) ou `B` ; `170` (section 6) |
 | `HF_TOKEN` | | | **jamais dans `.env.worker`** : une seule commande, au premier téléchargement (section 6) |
 | `QUOTA_*`, `SENTRY_DSN` | ✔ | `SENTRY_DSN` | facultatifs ; sans DSN, rien ne part chez Sentry |
 
@@ -102,7 +102,9 @@ networks:
 
 - **En-têtes de sécurité** : aujourd'hui, HSTS, CSP, `X-Frame-Options`, `Permissions-Policy` et le cache viennent de
   `vercel.json`, que Caddy ne lit pas. Il faut les **recopier dans Caddy** avant toute ouverture publique, avec les mêmes
-  réécritures vers `/` (`/cours`, `/fichier`, `/creer`…).
+  réécritures vers `/` (`/cours`, `/fichier`, `/creer`…). Le dépôt ne contient aucun Caddyfile : la configuration vit sur le serveur.
+- **Pages** : `/` et ces réécritures servent `index.html`. `404.html` ne sert qu'aux adresses inconnues, avec le code 404. Contrôle :
+  `curl -s -o /dev/null -w "%{http_code}" <adresse>/` doit répondre 200, et `<adresse>/nexiste-pas` 404.
 - **Délais** : une fiche en plusieurs sections ou une transcription locale peut durer plusieurs minutes. Tout proxy placé
   devant l'API doit attendre **300 s** (nginx coupe à 60 s par défaut).
 - **Adresse IP de l'élève** : Caddy doit envoyer son propre `X-Forwarded-For`, sans garder celui du navigateur (son
@@ -138,8 +140,11 @@ Essai complet, avec un texte inoffensif : une fiche (1 demande), un enregistreme
 2. **Modèle.** Avec `HF_TOKEN` présent dans le terminal du serveur (sans l'afficher), une seule fois :
 
    ```bash
-   docker compose run --rm -e HF_TOKEN studoo-worker /opt/pocket/bin/python worker/studoo_worker/pocket_server.py download french_24l
+   docker compose run --rm -e HF_TOKEN studoo-worker /opt/pocket/bin/python -I worker/studoo_worker/pocket_server.py download french_24l
    ```
+
+   Garde bien `-I` : sans lui, Python prend `studoo_worker/queue.py` pour son propre module `queue`, et la commande échoue sur
+   `No module named 'sqlalchemy'`. Le worker lance déjà Pocket avec `-I`.
 
    La réponse attendue est « Modèle Pocket complet présent dans le cache. » On peut aussi copier un cache existant dans
    `/models/hf/hub`, avec le même propriétaire. Le cache doit venir de **pocket-tts 4.0.1** : une autre version peut demander
@@ -170,19 +175,30 @@ secret du worker).
 |---|---|---|
 | Lecture Nadine et Rémi | **Contabo, par Muse** (23/12/2026) | 51-54 s de son en 38-42 s, soit 0,75 s de calcul par seconde |
 | Mémoire, chargement | **Contabo, par Muse** | pic 2,7-2,9 Go ; ≈ 1,5 s depuis le cache |
-| Podcast de 10 min, voix seules | **Contabo, déduit par Muse** | ≈ 7,5 min |
+| Podcast complet, contrôle des voix compris | **Contabo, par Muse** (24/12/2026) | 75,9 s de son en 70,8 s, soit 0,93 s de calcul par seconde |
+| Notes du contrôle, Nadine et Rémi | **Contabo, par Muse** | 0,835 à 1, aucune relecture, voix de secours non utilisées |
+| Podcast de 10 min, voix et contrôle, sans l'écriture du script | **Contabo, déduit** | ≈ 9,3 min |
+| Débit | **Contabo, par Muse** | duo 186 mots/min ; Nadine ≈ 166 ; Rémi ≈ 178 |
 | Lecture, voix de test du catalogue | PC de développement | 1,4 s de calcul par seconde (plus lent que Contabo) |
 | Contrôle par Whisper « small » | PC de développement | 0,34 s de calcul par seconde |
 | Notes du contrôle | PC de développement, 10 phrases | correctes : 0,86 à 1 ; coupée en deux : 0,52 ; avalée : 0 |
 | Fils de calcul | PC de développement | 1 : 1,72 ; 2 : 1,51 ; 4 : 1,41 ; 6 : 1,46 |
 | Transcription de secours d'un cours, Whisper « small » | PC de développement | ≈ 1 min 40 par tranche de 5 min |
 
-**Durées totales estimées** (lecture mesurée par Muse + contrôle + écriture par les IA gratuites) : podcast de 10 min ≈ 9 à
+**Durées totales estimées** (voix et contrôle mesurés par Muse + écriture par les IA gratuites) : podcast de 10 min ≈ 10 à
 17 min, vidéo courte ≈ 2 à 5 min. L'élève peut fermer la page. L'estimation s'ajuste aux vraies durées dès la troisième
 génération du même type.
 
-**Débit :** la longueur des scripts suppose 150 mots par minute. Après un premier podcast, divise son nombre de mots par sa durée
-et règle `VOICE_WORDS_PER_MINUTE`, sinon « 10 min » peut en durer 7 ou 12.
+**Débit :** la longueur des scripts suppose `VOICE_WORDS_PER_MINUTE=170`, valeur mesurée avec Nadine et Rémi. Avec d'autres voix,
+divise le nombre de mots d'un podcast par sa durée et change la variable.
+
+**Longueur :** une vidéo de 2 min vise 328 mots, silences entre diapos déduits. Un script sous 80 % ou au-dessus de 130 % est
+redemandé une fois à l'IA. Ensuite, des phrases entières sont retirées tant qu'il dépasse 105 % de la cible, ou 140 % de la part
+d'une diapo. Un podcast rattrape l'écart à chaque section ; au-dessus de 115 %, il est ramené à 110 %.
+
+**Réponse de l'IA hors format :** le JSON est réparé si c'est sans risque, sinon redemandé avec une consigne plus simple, 3 demandes au
+plus. Les journaux donnent la raison (« réponse coupée », « champ slides[2].title ») sans le texte. Beaucoup de lignes « hors
+format » : vérifie quel modèle de la cascade LiteLLM répond.
 
 ### Dépannage
 
@@ -232,8 +248,7 @@ reconnus par Whisper « small » quand il réécoute la voix, sur les mêmes phr
 
 ## 8. À compléter avant l'ouverture
 
-- `[À COMPLÉTER: vraies durées sur Contabo d'un podcast de 10 min et d'une vidéo courte, contrôle des voix compris, et d'une tranche transcrite en local]`
-- `[À COMPLÉTER: débit des deux voix en mots par minute, pour VOICE_WORDS_PER_MINUTE]`
+- `[À COMPLÉTER: vraies durées sur Contabo d'un podcast de 10 min entier, d'une vidéo courte avec le script recalé, et d'une tranche transcrite en local]`
 - `[À COMPLÉTER: version de pocket-tts utilisée pour créer les états de voix (attendue : 4.0.1)]`
 - `[À COMPLÉTER: décision d'Emmanuel sur le consentement au clonage demandé par Kyutai]`
 - `[À COMPLÉTER: prénoms des voix, si Emmanuel en choisit à la place de « narratrice » et « narrateur »]`

@@ -6,7 +6,6 @@ IA saturées ou injoignables : AIError avec `retry_in` → la tâche attend dans
 Les journaux ne contiennent jamais le texte des cours ni les clés.
 """
 import asyncio
-import json
 import logging
 
 import httpx
@@ -44,7 +43,10 @@ def gemini(key: str, prompt: str, schema: dict, max_tokens: int, temperature: fl
     res.raise_for_status()
     parts = res.json()["candidates"][0]["content"]["parts"]
     log.info("Gemini (clé de l'élève) : réponse reçue")
-    return json.loads("".join(p.get("text", "") for p in parts))
+    value, why = litellm.parse("".join(p.get("text", "") for p in parts), schema)
+    if value is None:
+        raise WriterError(f"Réponse de Gemini inutilisable : {why}")
+    return value
 
 
 def _why(exc: Exception) -> str:
@@ -54,12 +56,13 @@ def _why(exc: Exception) -> str:
 
 
 def write(prompt: str, schema: dict, *, gemini_key: str = "", max_tokens: int = 3000, temperature: float = 0.6,
-          images: list[str] | None = None, name: str = "", patience: float = PATIENCE) -> dict:
-    """Renvoie le JSON écrit par l'IA. `images` : photos en base64. `name` : nom de l'élève, retiré du texte envoyé."""
+          images: list[str] | None = None, name: str = "", patience: float = PATIENCE, simple: str = "") -> dict:
+    """Renvoie le JSON écrit par l'IA. `images` : photos en base64. `name` : nom de l'élève, retiré du texte envoyé.
+    `simple` : consigne plus courte pour les nouveaux essais, si la réponse est hors format."""
     if gemini_key:  # choix explicite de l'élève
         try:
             return gemini(gemini_key, prompt, schema, max_tokens, temperature, images)
         except Exception as exc:  # noqa: BLE001
             log.warning("Gemini (clé de l'élève) indisponible (%s) : IA de Studoo", _why(exc))
     return asyncio.run(litellm.chat_json(prompt, schema, system=GROUNDING, images=images, max_tokens=max_tokens,
-                                         temperature=temperature, patience=patience, names=[name]))
+                                         temperature=temperature, patience=patience, names=[name], simple=simple))

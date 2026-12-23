@@ -46,7 +46,7 @@ QUESTION = {
     "properties": {
         "label": {"type": "string", "description": "numéro affiché, ex. « 1 », « 2.a »"},
         "statement": {"type": "string"},
-        "choices": {"type": "array", "items": {"type": "string"}, "description": "propositions d'un QCM, sinon vide"},
+        "choices": {"type": "array", "default": [], "items": {"type": "string"}, "description": "propositions d'un QCM, sinon vide"},
         "points": {"type": "number"},
         "answer": {"type": "string", "description": "corrigé détaillé, étape par étape"},
         "short_answer": {"type": "string", "description": "réponse attendue en une ligne (ou la lettre du QCM)"},
@@ -83,12 +83,12 @@ CORRECTION_SCHEMA = {
                 "read_answer": {"type": "string", "description": "ce que l'élève a écrit (recopié), vide s'il n'a pas répondu"},
                 "points_obtained": {"type": "number"},
                 "verdict": {"type": "string", "enum": ["juste", "partiel", "faux", "absent"]},
-                "errors": {"type": "array", "items": {"type": "string"}},
+                "errors": {"type": "array", "default": [], "items": {"type": "string"}},
                 "comment": {"type": "string", "description": "une phrase encourageante et utile"},
             },
             "required": ["label", "read_answer", "points_obtained", "verdict", "errors", "comment"],
         }},
-        "to_review": {"type": "array", "items": {
+        "to_review": {"type": "array", "default": [], "items": {
             "type": "object",
             "properties": {"notion": {"type": "string"}, "why": {"type": "string"}, "source": {"type": "integer"}},
             "required": ["notion", "why", "source"],

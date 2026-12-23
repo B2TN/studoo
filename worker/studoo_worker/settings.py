@@ -38,7 +38,7 @@ POCKET_VOICES = {"A": Path(os.environ.get("POCKET_VOICE_A", str(MODELS_DIR / "po
                  "B": Path(os.environ.get("POCKET_VOICE_B", str(MODELS_DIR / "pocket" / "voice-remi.safetensors")))}
 POCKET_THREADS = int(os.environ.get("POCKET_THREADS", str(min(4, THREADS))))  # au-delà de 4, aucun gain mesuré
 POCKET_TIMEOUT = float(os.environ.get("POCKET_TIMEOUT", "120"))  # secondes pour UNE phrase
-VOICE_WORDS_PER_MINUTE = int(os.environ.get("VOICE_WORDS_PER_MINUTE", "150"))  # débit, pauses comprises : règle la longueur des scripts
+VOICE_WORDS_PER_MINUTE = int(os.environ.get("VOICE_WORDS_PER_MINUTE", "170"))  # débit mesuré sur Contabo : règle la longueur des scripts
 VIDEO_VOICE = "B" if os.environ.get("VIDEO_VOICE", "A").strip().upper() == "B" else "A"
 
 # Whisper local (secours de transcription, appelé par l'API ; contrôle des voix) : port du service privé ; 0 = désactivé

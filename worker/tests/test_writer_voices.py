@@ -158,3 +158,89 @@ def test_video_slides_are_timed_on_the_voice(monkeypatch):
     assert doc["slides"][5]["end"] == pytest.approx(sum(media.seconds(c) for c in clips) + 5 * gap, abs=0.05)
     # Le fichier final dure bien ce que prévoit le calage (pas de décalage qui s'accumule).
     assert doc["duration"] == pytest.approx(media.seconds(audio), abs=0.15)
+
+
+# ---------- Longueur des scripts ----------
+def slides_of(*sizes):
+    return {"title": "T", "slides": [{"title": f"D{i}", "bullets": ["a"], "doodle": "idea",
+                                      "narration": " ".join(["Un deux trois quatre cinq six sept huit neuf dix."] * (n // 10))}
+                                     for i, n in enumerate(sizes)]}
+
+
+@pytest.fixture
+def film(monkeypatch):
+    """Vidéo courte avec des réponses d'IA imposées ; renvoie (mots par diapo, consignes envoyées)."""
+    def make(*replies):
+        prompts, replies = [], list(replies)
+
+        def write(prompt, schema, **k):
+            prompts.append(prompt)
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        monkeypatch.setattr(writer, "write", write)
+        monkeypatch.setattr(pipelines.voices, "synthesize_groups",
+                            lambda groups, **k: voices.Voiced([media.silence_mp3(1)] * len(groups)))
+        data, *_ = pipelines.video({"sources": [{"title": "C", "text": "Cours"}], "options": {"format": "short"}}, lambda p, s: None)
+        return [len(s["narration"].split()) for s in json.loads(data)["slides"]], prompts
+    return make
+
+
+def test_two_minutes_means_about_two_minutes_of_words(film):
+    words, prompts = film(slides_of(50, 60, 50, 60, 50, 60))
+    assert pipelines.WORDS_PER_MINUTE == 170 and words == [50, 60, 50, 60, 50, 60]
+    assert "environ 54 mots" in prompts[0] and "328 mots au total" in prompts[0]
+
+
+def test_slightly_long_video_is_shortened_by_whole_sentences_without_a_new_request(film):
+    words, prompts = film(slides_of(60, 60, 60, 60, 70, 80))  # 390 mots : le cas vu sur Contabo (393 mots, 153 s)
+    assert len(prompts) == 1 and 300 <= sum(words) <= 328 * 1.05 and all(n % 10 == 0 for n in words)
+
+
+def test_much_too_long_video_is_asked_again_then_bounded(film):
+    words, prompts = film(slides_of(*[200] * 6), slides_of(*[100] * 6))
+    assert len(prompts) == 2 and "1200 mots" in prompts[1]
+    assert sum(words) <= 328 * 1.05 and max(words) <= 54 * 1.4
+
+
+def test_too_short_video_is_asked_again_and_the_closest_is_kept(film):
+    words, prompts = film(slides_of(20, 20, 20), slides_of(*[50] * 6))
+    assert len(prompts) == 2 and words == [50] * 6
+    words, prompts = film(slides_of(*[40] * 6), litellm.saturated(900))  # IA saturée : le script déjà écrit sert
+    assert len(prompts) == 2 and words == [40] * 6
+
+
+def test_one_endless_sentence_is_bounded_too():
+    slides = [{"narration": "mot, " * 200}]
+    pipelines._bound(slides, 54, 54)
+    text = slides[0]["narration"]
+    assert 40 <= len(text.split()) <= 57 and text.endswith("mot.")
+
+
+def test_podcast_sections_catch_up_with_the_real_length(monkeypatch, voiced):
+    prompts = []
+    monkeypatch.setattr(writer, "write", lambda prompt, schema, **k: prompts.append(prompt) or script(700))
+    pipelines.podcast({"sources": [{"title": "C", "text": "Cours"}], "options": {"minutes": 10}}, lambda p, s: None)
+    asked = [int(p.split("environ ")[1].split()[0]) for p in prompts]
+    assert asked == [566, 500, 300]  # 1 700 mots visés : la fin tient compte de ce qui est déjà écrit
+
+
+def test_gemini_answer_goes_through_the_same_parser(http):
+    parts = lambda text: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})  # noqa: E731
+    http.handler = lambda req: parts('```json\n{"ok": "true",}\n```')
+    assert writer.write("cours", SCHEMA, gemini_key="cle-eleve") == {"ok": True}
+    http.handler = lambda req: parts("du texte") if "google" in req.url.host else chat('{"ok": false}')
+    assert writer.write("cours", SCHEMA, gemini_key="cle-eleve") == {"ok": False}
+
+
+def test_video_survives_a_talkative_model_then_a_broken_json(http, monkeypatch):
+    """Le cas vu sur Contabo : deux réponses hors format, puis une vidéo complète sans que l'élève voie d'échec."""
+    monkeypatch.setattr(pipelines.voices, "synthesize_groups", lambda groups, **k: voices.Voiced([media.silence_mp3(1)] * len(groups)))
+    good = slides_of(*[50] * 6)
+    good["slides"][3]["doodle"] = "plante"
+    replies = ["Bien sûr ! Voici ta vidéo.", '{"title": "Suites", "slides": [{"title"', json.dumps(good)[:-1]]
+    http.handler = lambda req: chat(replies.pop(0))
+    data, *_ = pipelines.video({"sources": [{"title": "C", "text": "Cours"}], "options": {"format": "short"}}, lambda p, s: None)
+    slides = json.loads(data)["slides"]
+    assert len(slides) == 6 and slides[3]["doodle"] == "idea" and http.seen == ["litellm"] * 3
