@@ -1,7 +1,7 @@
 # Traitements lourds sur un serveur gratuit (sans carte bancaire) — étude du 24/11/2026
 
-> **Archive.** Cette étude a mené au choix d'Azure for Students. Depuis le 23/12/2026, le serveur de tâches est prévu
-> sur Contabo : [CONTABO.md](CONTABO.md).
+> **Archive, état d'avant le 24/12/2026.** Cette étude avait mené au choix d'Azure for Students, à côté de Vercel et de Neon. Aucun
+> des trois n'est plus utilisé : tout tourne sur le serveur Contabo, voir [CONTABO.md](CONTABO.md).
 
 ## 1. Offres comparées (pages officielles lues le 24/11/2026)
 
@@ -17,7 +17,7 @@
 | Koyeb | — | plus d'offre gratuite de calcul | — | — | — | Exclu |
 | Fly.io | **Oui** au-delà d'1 $ (7 jours) | 3 petites machines | — | optionnelle | ✅ | Exclu (carte) |
 | Google Cloud Run / Oracle Always Free | **Oui** | élevée | 60 min / illimitée | — | ✅ | Exclu (carte) |
-| **Vercel Hobby** (actuel) | Non | 1 vCPU / 2 Go | **300 s** | — | ❌ (cron 1×/jour) | Garde le site et l'API légère |
+| **Vercel Hobby** (utilisé à l'époque) | Non | 1 vCPU / 2 Go | **300 s** | — | ❌ (cron 1×/jour) | Garde le site et l'API légère |
 
 ¹ **Décision du 24/11/2026** : Northflank et Modal demandent une carte. Après une recherche élargie (Daytona, E2B, Kaggle, Lightning AI, Oracle, Google Cloud éducation, Cloudflare, Groq…), le seul hébergement gratuit, sans carte et assez puissant est **Azure for Students** (réservé aux étudiants). Guide : [CONTABO.md](CONTABO.md) (ancien guide Azure retiré).
 
@@ -51,7 +51,7 @@ Protection anti-spam : au-delà de N tâches en attente par élève, les nouvell
 
 ## 3. Architecture recommandée
 
-> **Mise à jour du 24/11/2026** : l'architecture retenue est celle de [CONTABO.md](CONTABO.md) (ancien guide Azure retiré) (Azure Container Apps, processeur seulement, réveil par file). Les mentions de Modal ci-dessous datent de l'étude.
+> **Mise à jour du 24/11/2026** : l'architecture retenue à ce moment-là était Azure (Container Apps, processeur seulement, réveil par file). Les mentions de Modal ci-dessous datent de l'étude.
 
 ```
 Navigateur (PWA) ──► Vercel : site + API légère (connexion, files d'attente, emplois du temps)
@@ -89,5 +89,5 @@ Navigateur (PWA) ──► Vercel : site + API légère (connexion, files d'atte
 | Moyen | Android | PC | iPhone / iPad | Coût |
 |---|---|---|---|---|
 | **Web Push (PWA)** | ✅ | ✅ | ✅ **seulement si Studoo est ajouté à l'écran d'accueil** (iOS 16.4+) | Gratuit (clés VAPID) |
-| **E-mail** (secours) | ✅ | ✅ | ✅ | Gratuit via Brevo (300/jour, sans carte) ; sans nom de domaine, l'expéditeur sera une adresse vérifiée (ex. `studoo.bastosdev@gmail.com`), risque de dossier « spam » |
+| **E-mail** (secours) | ✅ | ✅ | ✅ | Gratuit via Brevo (300/jour, sans carte) ; sans nom de domaine, l'expéditeur sera une adresse vérifiée, risque de dossier « spam » |
 | Pastille dans le site | ✅ | ✅ | ✅ | Gratuit |

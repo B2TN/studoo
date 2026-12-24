@@ -9,7 +9,7 @@ Un site de révision gratuit pour lycéens et étudiants : transcription de cour
 fiches, podcasts, vidéos et exercices générés <em>uniquement</em> à partir de tes propres cours, le tout rangé dans ton Google Drive.</p>
 
 <p align="center">
-  <a href="https://studoo-app.vercel.app"><strong>studoo-app.vercel.app</strong></a> ·
+  <a href="https://studoo.bastos.work"><strong>studoo.bastos.work</strong></a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/SERVICES.md">Services</a> ·
   <a href="docs/SECURITE.md">Sécurité</a> ·
@@ -22,14 +22,14 @@ fiches, podcasts, vidéos et exercices générés <em>uniquement</em> à partir 
 
 | Outil | Comment |
 |---|---|
-| 🎙️ **[Enregistrer un cours](https://studoo-app.vercel.app/outils/transcrire-un-cours)** | Le micro enregistre par tranches de 5 min ; **Whisper** transcrit (Groq gratuit, sinon sur notre serveur), puis **l'audio est effacé**. Le texte ne dit pas qui parle. Jauge de niveau sonore, messages clairs (micro inaccessible, silence, service indisponible). |
+| 🎙️ **[Enregistrer un cours](https://studoo.bastos.work/outils/transcrire-un-cours)** | Le micro enregistre par tranches de 5 min ; **Whisper** transcrit (Groq gratuit, sinon sur notre serveur), puis **l'audio est effacé**. Le texte ne dit pas qui parle. Jauge de niveau sonore, messages clairs (micro inaccessible, silence, service indisponible). |
 | 📷 **Numériser une feuille** | Photo → détection de la feuille → redressement → suppression des ombres → **PDF propre**. Traitement d'image écrit à la main en JavaScript, dans le navigateur. Le texte est lu par une IA de vision gratuite, ou sur notre serveur (Qwen3-VL) si elle est saturée. |
 | 🗂️ **Ranger automatiquement** | Après chaque enregistrement ou numérisation, Studoo **devine le cours** (emploi du temps + IA), le chapitre, et **propose un titre**. |
-| 📝 **[Fiches de révision](https://studoo-app.vercel.app/outils/fiche-de-revision-automatique)** | Fiches dessinées à la main (définitions surlignées, formules encadrées, pièges, mini-quiz), exportables en PDF. |
-| 🎧 **[Podcasts](https://studoo-app.vercel.app/outils/podcast-de-revision)** | 10, 20 ou 30 min, dialogue à deux voix de synthèse locales (Pocket TTS, allure radio), écrit sur le serveur de tâches : on peut fermer la page. |
-| 🎬 **[Vidéos explicatives](https://studoo-app.vercel.app/outils/video-de-revision)** | Diaporama dessiné, commenté et sous-titré, animé dans le navigateur, exportable en **MP4** (WebCodecs) : format TikTok, YouTube ou long. |
-| ✏️ **[Exercices et correction](https://studoo-app.vercel.app/outils/exercices-et-correction)** | TD, TP, contrôle blanc ou QCM tirés des cours ; corrigé caché ; **correction de la copie en photo** (note /20, erreurs, notions à revoir). |
-| 📅 **[Emploi du temps](https://studoo-app.vercel.app/outils/emploi-du-temps)** | Grille **dessinée à la main**, cours en post-it **à leur heure réelle** (semaine sur PC, jour par jour sur téléphone). **Robots** : Pronote et ENT régionaux (lycées), ADE (vérifié sur un vrai compte) et Celcat (supérieur) ; **expérimentaux, jamais testés sur un vrai compte** : HyperPlanning, Aurion, ADE à identifiants propres. Le mot de passe est oublié après la connexion. À chaque échec : dernier recours `.ics` + signalement de l'établissement. |
+| 📝 **[Fiches de révision](https://studoo.bastos.work/outils/fiche-de-revision-automatique)** | Fiches dessinées à la main (définitions surlignées, formules encadrées, pièges, mini-quiz), exportables en PDF. |
+| 🎧 **[Podcasts](https://studoo.bastos.work/outils/podcast-de-revision)** | 10, 20 ou 30 min, dialogue entre une « Narratrice » et un « Narrateur », deux voix générées par IA sur notre serveur (Pocket TTS), écrit par le serveur de tâches : on peut fermer la page. |
+| 🎬 **[Vidéos explicatives](https://studoo.bastos.work/outils/video-de-revision)** | Diaporama dessiné, commenté et sous-titré, animé dans le navigateur, exportable en **MP4** (WebCodecs) : format TikTok, YouTube ou long. |
+| ✏️ **[Exercices et correction](https://studoo.bastos.work/outils/exercices-et-correction)** | TD, TP, contrôle blanc ou QCM tirés des cours ; corrigé caché ; **correction de la copie en photo** (note /20, erreurs, notions à revoir). |
+| 📅 **[Emploi du temps](https://studoo.bastos.work/outils/emploi-du-temps)** | Grille **dessinée à la main**, cours en post-it **à leur heure réelle** (semaine sur PC, jour par jour sur téléphone). **Robots** : Pronote et ENT régionaux (lycées), ADE (vérifié sur un vrai compte) et Celcat (supérieur) ; **expérimentaux, jamais testés sur un vrai compte** : HyperPlanning, Aurion, ADE à identifiants propres. Le mot de passe est oublié après la connexion. À chaque échec : dernier recours `.ics` + signalement de l'établissement. |
 | ⚙️ **Admin** | Comptes (supprimer ou **bannir**, journal des actions), établissements signalés, quotas, **services** (tableau de bord et mode d'emploi de chacun), schéma du site. |
 
 <table>
@@ -50,21 +50,22 @@ fiches, podcasts, vidéos et exercices générés <em>uniquement</em> à partir 
 | Partie | Technologie | Pourquoi |
 |---|---|---|
 | Site | **HTML, CSS, JavaScript** sans framework, assemblés par **Vite** ; pages publiques pré-générées | Comprendre chaque ligne ; site léger ; contenu lisible par les moteurs et les IA sans JavaScript. |
-| API | **Python 3.12 + FastAPI**  | Lisible, rapide, validation automatique des données (Pydantic). |
+| Hébergement | Serveur **Contabo** (Union européenne) : **Docker**, et **Caddy** pour le HTTPS | Site, API, base, passerelle d'IA et voix au même endroit ; prix fixe, rien n'est facturé à l'usage. |
+| API | **Python 3.12 + FastAPI** | Lisible, rapide, validation automatique des données (Pydantic). |
 | Connexion | **Google uniquement** (OAuth 2.0, flux « code »), portées minimales | Un seul compte, qui donne aussi accès au stockage. `drive.file` : Studoo ne voit que ses propres fichiers. |
 | Stockage | **Google Drive** de l'utilisateur | Aucun cours sur nos serveurs. |
 | IA | **LiteLLM** (passerelle) devant Groq, Cloudflare et OpenRouter ; **Pocket TTS, Whisper, Kokoro, Piper, Qwen3-VL** open source sur notre serveur | 0 €, sans carte : quota épuisé = file d'attente ou message clair, jamais de bascule payante. **Rien n'est envoyé à Google Gemini par défaut** ; un élève peut utiliser *sa* clé pour les fonctionnalités qu'il coche. |
-| Tâches longues | **Conteneur Docker** sur le serveur Contabo, file dans Postgres | Podcasts, vidéos, exercices, corrections pendant que l'élève est absent ; une tâche interrompue reprend à la section où elle s'est arrêtée. |
-| Base de données | **Postgres**, SQLite en local, SQLAlchemy Core | Seulement comptes, compteurs, tâches en cours (chiffrées), signalements, bannissements (empreintes). |
+| Tâches longues | **Conteneur Docker** à part, file dans Postgres | Podcasts, vidéos, exercices, corrections pendant que l'élève est absent ; une tâche interrompue reprend à la section où elle s'est arrêtée. |
+| Base de données | **Postgres** sur le serveur, SQLite en local, SQLAlchemy Core | Seulement comptes, compteurs, tâches en cours (chiffrées), signalements, bannissements (empreintes). |
 | Suivi des erreurs | **Sentry** (facultatif) | Sans aucune donnée personnelle (ni corps de requête, ni variables, ni IP). |
 
 ```
 Navigateur ──► Google Drive (direct, jeton de l'utilisateur)
     │
-    └──► /api (FastAPI) ──► LiteLLM ──► Groq → Cloudflare → OpenRouter (offres gratuites)
-                  │                  ├──► Postgres (comptes, compteurs, tâches chiffrées)
-                  │                  └──► Pronote / ENT / ADE / Celcat (robots d'emploi du temps)
-                  └──► file dans Postgres ──► serveur de tâches (voix, Whisper) ──► Drive de l'élève + notification
+    └──► Caddy (HTTPS) ──► /api (FastAPI) ──► LiteLLM ──► Groq → Cloudflare → OpenRouter (offres gratuites)
+                                  │                  ├──► Postgres (comptes, compteurs, tâches chiffrées)
+                                  │                  └──► Pronote / ENT / ADE / Celcat (robots d'emploi du temps)
+                                  └──► file dans Postgres ──► serveur de tâches (voix, Whisper) ──► Drive de l'élève + notification
 ```
 
 Le détail de chaque service (rôle, offre gratuite, où trouver journaux, quotas et clés, que faire en cas de panne) :
@@ -79,11 +80,11 @@ Audit avant l'ouverture publique, par gravité (trouvé, corrigé, reste à fair
 - **HTTPS forcé**, HSTS, **CSP stricte**, `X-Frame-Options`, `Permissions-Policy`, pas de CORS ouvert.
 - **Robots d'emploi du temps** : mot de passe utilisé une fois puis oublié, jamais écrit ni journalisé ; **anti-SSRF** sur chaque requête, redirections comprises.
 - **Limites côté serveur** : débit par fonctionnalité, quotas quotidiens par élève et pour tout le site, 5 générations en cours au plus, anti-spam des formulaires.
-- **Vie privée** : analytics maison sans cookie, empreintes HMAC au lieu des IP, pages RGPD et CGU fidèles au code, suppression du compte en un clic.
+- **Vie privée** : analytics maison sans cookie, empreintes HMAC au lieu des IP, pages [RGPD](https://studoo.bastos.work/rgpd) et [CGU](https://studoo.bastos.work/cgu) fidèles au code, suppression du compte en un clic.
 
 ## Lancer le projet en local
 
-Prérequis : Python 3.12+, Node.js 20+.
+Prérequis : Python 3.12+, Node.js 22.22+ ou 24.15+.
 
 ```bash
 git clone https://github.com/B2TN/studoo.git
@@ -107,6 +108,7 @@ npm run dev --prefix frontend                                     # site → htt
 ```
 
 > **Mode démo** : sans identifiants Google, laisse `GOOGLE_CLIENT_ID` vide avec `DEV_LOGIN=1` et `AI_FAKE=1`.
+> Remplis quand même `SESSION_SECRET` et `JOB_SECRET` (32 caractères au moins), sinon l'API ne démarre pas.
 > Le bouton de connexion ouvre alors une session de démonstration (faux Drive en mémoire, IA factice).
 > Ces modes sont automatiquement désactivés hors `localhost`.
 
@@ -114,24 +116,24 @@ npm run dev --prefix frontend                                     # site → htt
 
 ```bash
 cd backend && python -m pytest -q     # API : sessions, CSRF, accès entre élèves, IA, robots, anti-SSRF, bannissements, limites…
-cd worker && python -m pytest -q      # serveur de tâches
+cd worker && python -m pytest -q      # serveur de tâches (d'abord : pip install -r worker/requirements.txt)
 npm test --prefix frontend            # site : emploi du temps, récupération après déploiement, SEO, inventaire des services…
 ```
 
-Les tests tournent sur GitHub Actions à chaque envoi. **Mise en ligne contrôlée** : Vercel déploie la branche `main`
-seulement si ces tests ont réussi pour ce commit ([scripts/vercel-ignore.sh](scripts/vercel-ignore.sh)) et relance les
-tests du site pendant la construction ; sinon l'ancienne version reste en ligne.
+Les tests tournent sur GitHub Actions à chaque envoi sur `main` et à chaque pull request. **Mise en ligne à la main** : le
+serveur ne se met pas à jour tout seul depuis GitHub. On y installe une version de `main` dont les tests ont réussi
+([docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md)).
 
 ## À configurer soi-même (jamais dans le dépôt)
 
 | Où | Quoi |
 |---|---|
 | **API** (`.env` du serveur) | `APP_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL`, `ADMIN_EMAILS`, `LITELLM_BASE_URL`, `LITELLM_API_KEY`, `STUDOO_TEXT_MODEL`, `STUDOO_VISION_MODEL`, `STUDOO_TRANSCRIPTION_MODEL`, `STUDOO_WHISPER_URL`, `JOB_SECRET`, `VAPID_PUBLIC_KEY` ; facultatifs : `SENTRY_DSN`, `EMAIL_NOTIFICATIONS`, `QUOTA_*` |
-| **Serveur de tâches** | `DATABASE_URL`, `JOB_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `LITELLM_*`, `STUDOO_TEXT_MODEL`, `STUDOO_VISION_MODEL`, `VAPID_PRIVATE_KEY` ; facultatifs : `WHISPER_PORT`, `WHISPER_MODEL`, `THREADS`, `SENTRY_DSN`, `BREVO_API_KEY`, `MAIL_FROM` |
+| **Serveur de tâches** | `APP_URL`, `DATABASE_URL`, `JOB_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `LITELLM_*`, `STUDOO_TEXT_MODEL`, `STUDOO_VISION_MODEL`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` ; facultatifs : `WHISPER_PORT`, `WHISPER_MODEL`, `THREADS`, `SENTRY_DSN`, `BREVO_API_KEY`, `MAIL_FROM` |
 | **Google Cloud** | Écran de consentement (production), identifiant client OAuth, API Drive |
 | **Google Search Console / Bing** | Vérification du site, envoi du sitemap |
 
-Guide pas à pas : [docs/CONTABO.md](docs/CONTABO.md) (installation sur le serveur), [docs/LANCEMENT.md](docs/LANCEMENT.md) (ouverture publique) et [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+Guides pas à pas : [docs/CONTABO.md](docs/CONTABO.md) (installation sur le serveur), [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) (connexion Google, mises à jour) et [docs/LANCEMENT.md](docs/LANCEMENT.md) (ouverture publique).
 
 ## Limites connues
 

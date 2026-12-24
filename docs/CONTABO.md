@@ -1,5 +1,7 @@
 # Studoo sur le serveur Contabo, avec des IA 100 % gratuites
 
+> Installation en production depuis le 24/12/2026 : <https://studoo.bastos.work>.
+
 Aucun service payant : quand un quota gratuit est épuisé, la demande attend ou l'élève reçoit un message clair.
 
 ```
@@ -67,7 +69,7 @@ par Groq : webm, ogg, mp4, m4a, mp3, wav, flac. Un son `aac` brut va directement
 | `HF_TOKEN` | | | **jamais dans `.env.worker`** : une seule commande, au premier téléchargement (section 6) |
 | `QUOTA_*`, `SENTRY_DSN` | ✔ | `SENTRY_DSN` | facultatifs ; sans DSN, rien ne part chez Sentry |
 
-**À retirer** : `AZURE_OPENAI_KEY`, `AZURE_OPENAI_URL`, `AZURE_OPENAI_MODEL`, `SPEECH_KEY`, `SPEECH_REGION`, `WORKER_QUEUE_URL`,
+**Anciennes variables, plus lues par le code** (à retirer si elles restent) : `AZURE_OPENAI_KEY`, `AZURE_OPENAI_URL`, `AZURE_OPENAI_MODEL`, `SPEECH_KEY`, `SPEECH_REGION`, `WORKER_QUEUE_URL`,
 et `GROQ_API_KEY` sur le worker (elle reste dans LiteLLM). L'application les ignore si elles sont encore là.
 
 ## 3. Conteneur du worker
@@ -100,9 +102,9 @@ networks:
 
 ## 4. Site et API
 
-- **En-têtes de sécurité** : aujourd'hui, HSTS, CSP, `X-Frame-Options`, `Permissions-Policy` et le cache viennent de
-  `vercel.json`, que Caddy ne lit pas. Il faut les **recopier dans Caddy** avant toute ouverture publique, avec les mêmes
-  réécritures vers `/` (`/cours`, `/fichier`, `/creer`…). Le dépôt ne contient aucun Caddyfile : la configuration vit sur le serveur.
+- **En-têtes de sécurité** : HSTS, CSP, `X-Frame-Options`, `Permissions-Policy`, le cache et les réécritures vers `/` (`/cours`,
+  `/fichier`, `/creer`…) sont réglés dans Caddy. Le dépôt ne contient aucun Caddyfile : la configuration vit sur le serveur.
+  `vercel.json` date de l'ancien hébergement (avant le 24/12/2026) : il n'est plus appliqué, il sert seulement de liste de référence.
 - **Pages** : `/` et ces réécritures servent `index.html`. `404.html` ne sert qu'aux adresses inconnues, avec le code 404. Contrôle :
   `curl -s -o /dev/null -w "%{http_code}" <adresse>/` doit répondre 200, et `<adresse>/nexiste-pas` 404.
 - **Délais** : une fiche en plusieurs sections ou une transcription locale peut durer plusieurs minutes. Tout proxy placé
@@ -216,7 +218,7 @@ format » : vérifie quel modèle de la cascade LiteLLM répond.
 
 - Pocket TTS par Kyutai, poids CC BY 4.0. Enregistrements sources LibriVox, domaine public. Mentions affichées dans `/cgu#voix`.
 - À l'écran, les voix s'appellent « narratrice » et « narrateur ». Les noms des lecteurs d'origine n'apparaissent jamais.
-- **À trancher avant l'ouverture.** Les [conditions d'accès au modèle](https://huggingface.co/kyutai/pocket-tts) interdisent le
+- **À trancher.** Les [conditions d'accès au modèle](https://huggingface.co/kyutai/pocket-tts) interdisent le
   clonage de voix sans consentement explicite et légal. Le domaine public autorise l'usage des enregistrements, mais les lecteurs
   n'ont pas donné ce consentement précis.
 
@@ -246,7 +248,7 @@ reconnus par Whisper « small » quand il réécoute la voix, sur les mêmes phr
 - Whisper ne dit pas qui parle : Studoo n'affiche plus « Professeur » ni « Élève ».
 - L'ancien modèle d'écriture local (Qwen3-4B) est retiré : tout le texte passe par LiteLLM.
 
-## 8. À compléter avant l'ouverture
+## 8. À compléter
 
 - `[À COMPLÉTER: vraies durées sur Contabo d'un podcast de 10 min entier, d'une vidéo courte avec le script recalé, et d'une tranche transcrite en local]`
 - `[À COMPLÉTER: version de pocket-tts utilisée pour créer les états de voix (attendue : 4.0.1)]`

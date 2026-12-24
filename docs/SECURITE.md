@@ -1,5 +1,8 @@
 # Audit de sécurité avant l'ouverture publique (itération 7, 27/11/2026)
 
+> **Audit daté, fait avant le 24/12/2026** sur l'ancien hébergement (Vercel, Azure). Le site tourne depuis sur le serveur Contabo :
+> les mentions de Vercel et d'Azure ci-dessous décrivent l'état audité, pas l'état actuel.
+
 Méthode : relecture du code (API, serveur de tâches, site), outils automatiques, et tests ajoutés pour chaque
 correction. Aucun test n'a visé de compte ou de donnée réels : uniquement des comptes de démonstration et de faux
 serveurs. L'outil d'analyse multi-agents « Claude Security » n'a pas pu tourner dans cette session (il exige les
@@ -52,6 +55,7 @@ aléatoires sur **tout l'historique Git** (61 commits), `curl` sur le site en li
 
 ## Ce qui doit rester privé
 
-`.env`, `.env.worker` (jamais dans Git : `.gitignore`), les variables Vercel, les clés Azure, le secret client Google,
+`.env`, `.env.worker` (jamais dans Git : `.gitignore`), les fichiers de variables du serveur, `LITELLM_API_KEY` et les clés de Groq,
+Cloudflare et OpenRouter, `HF_TOKEN`, les états de voix, le secret client Google,
 `SESSION_SECRET`, `JOB_SECRET`, la clé privée VAPID, la clé Brevo. Le **dépôt lui-même peut rester public** :
 l'historique ne contient aucun secret.

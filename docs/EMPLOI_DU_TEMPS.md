@@ -14,7 +14,7 @@ tape son identifiant et son mot de passe, et le **robot** de Studoo (côté serv
    - **lien iCal officiel** du compte gardé chiffré dans le Drive → à jour pour toujours, sans mot de passe ;
    - sinon **copie des cours** dans le Drive + **rappel de reconnexion toutes les 2 semaines** (choix du 26/11).
 
-**Mot de passe :** il n'existe que dans la mémoire de la requête (fonction Vercel, région Paris, 2 min au plus) :
+**Mot de passe :** il n'existe que dans la mémoire de la requête (API sur le serveur de Studoo) :
 jamais écrit en base, dans un fichier, un journal ou un rapport d'erreur (type `SecretStr`, erreurs de saisie
 renvoyées sans les valeurs, journaux de `pronotepy` coupés). Il disparaît à la fin de la requête dans **tous**
 les cas : réussite, échec, délai dépassé, plantage. C'est plus strict que « stocké chiffré puis supprimé » :
@@ -30,7 +30,8 @@ de démonstration d'Index Éducation (0,7 s, lien iCal obtenu).
 
 ## Ce qui peut casser
 - `pronotepy` est **non officiel** : une mise à jour de Pronote ou d'un ENT peut le casser du jour au lendemain.
-- Certains ENT bloquent les adresses de serveurs étrangers : les fonctions du site tournent à **Paris** (Vercel `cdg1`).
+- Certains ENT bloquent les adresses de serveurs étrangers. Avant le 24/12/2026, l'API tournait à Paris (Vercel) ; depuis le serveur
+  Contabo, `/api/health/connecteurs` montre quels services répondent.
 - Les comptes avec **double authentification obligatoire** ne passent pas.
 
 ## Supérieur : chercher son établissement, le robot fait le reste (26/11/2026)
@@ -96,6 +97,10 @@ Universités préconfigurées « en test » (même ADE derrière un CAS, non ess
 Aix-Marseille, Lyon 1, Rennes, Tours, Artois. Les autres : dernier recours guidé.
 
 ## Historique (itérations 2 et 3)
+
+> Tests du 24/11/2026, faits **avant le 24/12/2026** depuis l'ancien hébergement (Vercel, Paris). Pour ADE et Celcat, l'état actuel est
+> décrit plus haut : ces robots sont en place.
+
 ## Service par service
 
 | Service | Comment Studoo récupère l'emploi du temps | Testé depuis le serveur | Fiabilité | État |
@@ -125,4 +130,4 @@ Adresses ADE vérifiées le 24/11/2026 (redirection vers le CAS de l'université
 ## Risques
 - Connecteurs **non officiels** (zone grise vis-à-vis des conditions d'Index Éducation et des régions) ;
   une mise à jour d'un portail peut les casser du jour au lendemain.
-- Certains services filtrent les serveurs étrangers : les fonctions Studoo tournent donc **à Paris** (`cdg1`).
+- Certains services filtrent les serveurs étrangers (voir « Ce qui peut casser »).

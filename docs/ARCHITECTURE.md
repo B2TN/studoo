@@ -1,6 +1,7 @@
 # Architecture et faisabilité
 
-> Document de décision rédigé avant le code (23/11/2026). Chaque choix est expliqué
+> Document de décision rédigé avant le code (23/11/2026), tenu à jour pour l'architecture : depuis le 24/12/2026, tout tourne
+> sur le serveur Contabo (<https://studoo.bastos.work>). Les passages plus anciens sont datés. Chaque choix est expliqué
 > en une ou deux phrases ; les limites sont dites franchement.
 
 ## 1. Vue d'ensemble
@@ -12,14 +13,16 @@
    │  │     → les cours ne passent JAMAIS par notre serveur pour être stockés
    │  └── fetch("/api/...")  (même domaine, cookie de session httpOnly)
    ▼
- API FastAPI (Python, fonctions Vercel)          API Node (fonction Vercel)
-   ├── /api/auth/*   échange du code OAuth          └── /api/pronote/*  (Pawnote)
+ Caddy (HTTPS) ──► site, et API FastAPI (Python), en conteneurs Docker
+   ├── /api/auth/*   échange du code OAuth
    ├── /api/ai/*     IA : LiteLLM (clés des fournisseurs cachées)
-   ├── /api/ent/*    ENT étudiants (CAS → ADE…)
+   ├── robots d'emploi du temps (Pronote, ENT, ADE, Celcat…)
    ├── /api/events   analytics maison (sans cookie)
    └── /api/admin/*  réservé à ADMIN_EMAILS
    ▼
- Base Postgres gratuite (Neon) : uniquement comptes (e-mail, dates) + compteurs
+ Base Postgres (sur le serveur) : comptes, compteurs, tâches en cours (chiffrées), signalements, bannissements
+   ▼
+ Serveur de tâches (conteneur à part) : podcasts, vidéos, exercices, photos ──► Drive de l'élève
 ```
 
 **Pourquoi ce découpage ?** Le navigateur parle directement à Google Drive avec le jeton
@@ -97,6 +100,10 @@ la main + voix**. L'IA écrit le script et les diapos (serveur de tâches) ; le 
 ordinateur récent (plus lent sur téléphone). Voix : Pocket TTS, sur le serveur.
 
 ### 4.6 Emploi du temps
+
+> Étude du 23/11/2026, avant le code. Ce qui est en place aujourd'hui (robots en Python, `pronotepy`) :
+> [EMPLOI_DU_TEMPS.md](EMPLOI_DU_TEMPS.md).
+
 | Méthode | Réalisme |
 |---|---|
 | **Lien / fichier `.ics`** | Fiable. Pronote, ADE, HyperPlanning, Celcat… proposent un lien iCal personnel mis à jour en continu. Chaque service a un tutoriel intégré. |
@@ -111,7 +118,14 @@ Arborescence dans le Drive de l'utilisateur :
 `<Nom du site>/<Cours>/<Chapitre>/{PDF, transcriptions .md, fiches, podcasts, vidéos}`.
 Explorateur intégré (liste, glisser-déposer, renommer, supprimer → corbeille Drive).
 
-## 5. Hébergement gratuit : comparaison
+## 5. Hébergement
+
+**Aujourd'hui :** un serveur Contabo (Union européenne) porte le site, l'API, la base Postgres, LiteLLM et le serveur de tâches, avec
+Docker et Caddy : [CONTABO.md](CONTABO.md). Adresse : `studoo.bastos.work`.
+
+### Comparaison d'origine (23/11/2026)
+
+> Choix en vigueur avant le 24/12/2026 : Vercel pour le site et l'API, Neon pour la base. Les deux ont été abandonnés.
 
 | Option | Front | Back Python | Inconvénients | Verdict |
 |---|---|---|---|---|
@@ -121,11 +135,10 @@ Explorateur intégré (liste, glisser-déposer, renommer, supprimer → corbeill
 | Netlify | ✅ | ❌ pas de Python | — | Non. |
 | Google Cloud Run | ✅ | ✅ | Carte bancaire obligatoire | Non (budget 0 €). |
 
-Base de données : **Neon Postgres** gratuit (0,5 Go), branché à Vercel en un clic.
-Adresse : `<nom>.vercel.app` (personnalisable gratuitement).
+Base de données retenue à l'époque : **Neon Postgres** gratuit (0,5 Go), branché à Vercel en un clic.
 
 ## 6. Sécurité
-- HTTPS forcé (Vercel + en-tête HSTS), en-têtes CSP, `X-Content-Type-Options`, etc.
+- HTTPS forcé (Caddy + en-tête HSTS), en-têtes CSP, `X-Content-Type-Options`, etc.
 - Toutes les entrées validées côté serveur (Pydantic), tailles maximales imposées.
 - Anti-spam : limitation de débit par utilisateur/IP, champ « pot de miel » sur les formulaires.
 - Clés (LiteLLM, secret OAuth, clé de chiffrement) uniquement dans les variables d'environnement de l'API et du serveur de tâches ; aucune clé Gemini du site.
@@ -133,8 +146,8 @@ Adresse : `<nom>.vercel.app` (personnalisable gratuitement).
 ## 7. Ce que TU devras faire (je te guiderai pas à pas)
 1. Créer un projet Google Cloud, l'écran de consentement OAuth et un identifiant client Web.
 2. Installer LiteLLM et le serveur de tâches : voir [CONTABO.md](CONTABO.md).
-3. Créer un compte Vercel (connexion avec GitHub) et une base Neon.
-4. Ajouter les variables d'environnement.
+3. Remplir les variables d'environnement sur le serveur, puis démarrer les conteneurs.
+4. Mettre le site à jour à la main après chaque changement : voir [DEPLOIEMENT.md](DEPLOIEMENT.md).
 
-Sources consultées : [Pawnote](https://github.com/LiterateInk/Pawnote/blob/index/README.md),
+Sources consultées (23/11/2026) : [Pawnote](https://github.com/LiterateInk/Pawnote/blob/index/README.md),
 [limites Vercel](https://vercel.com/docs/limits), [offre Hobby](https://vercel.com/docs/accounts/plans/hobby-plan).
