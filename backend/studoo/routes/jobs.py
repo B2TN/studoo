@@ -5,13 +5,9 @@ la récupère, la traite, range le résultat dans le Drive et prévient l'élèv
 """
 import hashlib
 import json
-import logging
 import uuid
-from datetime import timedelta
-from urllib.parse import urlsplit
 from typing import Annotated, Literal
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, desc, func, insert, select, update
@@ -20,7 +16,7 @@ from .. import db
 from ..config import get_settings
 from ..deps import User, current_user
 from ..jobcrypto import seal_payload
-from ..limits import consume_job, rate, rate_limit
+from ..limits import consume_job, rate
 from ..services import estimate, user_keys
 
 router = APIRouter(prefix="/api", tags=["jobs"])
@@ -91,39 +87,6 @@ class JobIn(BaseModel):
         return self
 
 
-log = logging.getLogger("studoo.jobs")
-
-
-def _queue_messages_url(queue_url: str) -> str:
-    """https://compte.queue.core.windows.net/studoo-jobs?<sas> → …/studoo-jobs/messages?<sas>"""
-    parts = urlsplit(queue_url)
-    return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}/messages?{parts.query}&messagettl=86400"
-
-
-async def wake_worker() -> None:
-    """Dépose un message (sans aucune donnée) dans la file Azure : le serveur de tâches démarre aussitôt."""
-    s = get_settings()
-    if not s.worker_queue_url:
-        return
-    try:
-        async with httpx.AsyncClient(timeout=6) as client:
-            res = await client.post(_queue_messages_url(s.worker_queue_url),
-                                    content="<QueueMessage><MessageText>studoo</MessageText></QueueMessage>",
-                                    headers={"Content-Type": "application/xml"})
-            res.raise_for_status()
-    except httpx.HTTPError as exc:  # pas grave : la page « Mes générations » relancera le réveil
-        log.warning("Réveil du serveur de tâches impossible : %s", type(exc).__name__)
-
-
-def _stuck(row, now) -> bool:
-    """Tâche qui attend depuis trop longtemps (réveil perdu) ou dont le serveur s'est arrêté en route."""
-    created = row["created_at"] if row["created_at"].tzinfo else row["created_at"].replace(tzinfo=now.tzinfo)
-    locked = row["locked_until"]
-    if locked is not None and locked.tzinfo is None:
-        locked = locked.replace(tzinfo=now.tzinfo)
-    return (row["status"] == "queued" and now - created > timedelta(minutes=3)) or            (row["status"] == "running" and locked is not None and locked < now)
-
-
 def _public(row, eta: dict | None = None) -> dict:
     out = {k: row[k] for k in PUBLIC_FIELDS}
     for k in ("created_at", "started_at", "finished_at"):
@@ -167,7 +130,8 @@ def _with_eta(conn, rows) -> list[dict]:
             ahead = 0
             if r["status"] == "queued":
                 ahead = conn.execute(select(func.count()).select_from(db.jobs).where(
-                    db.jobs.c.status.in_(["queued", "running"]), db.jobs.c.created_at < r["created_at"])).scalar_one()
+                    db.jobs.c.status.in_(["queued", "running"]), db.jobs.c.created_at < r["created_at"],
+                    ~((db.jobs.c.status == "queued") & func.coalesce(db.jobs.c.locked_until > now, False)))).scalar_one()
             eta = estimate.estimate(dict(r), models[r["kind"]], now, ahead=ahead)
         out.append(_public(r, eta))
     return out
@@ -201,10 +165,11 @@ async def create_job(body: JobIn, user: CurrentUser):
         # Jeton Google « hors ligne » : permet au serveur d'écrire dans TON Drive pendant que tu es absent.
         # Il est effacé de la base dès la fin de la tâche.
         "refresh_token": user.refresh_token, "email": user.email,
+        "name": user.name,  # seulement pour RETIRER ce nom des textes avant de les envoyer à une IA
         "sources": [x.model_dump() for x in body.sources], "images": body.images,
         "options": body.options, "folder_id": body.folder_id, "course": body.course, "chapter": body.chapter,
         # Clé Gemini personnelle : seulement si l'élève a choisi Gemini pour ce type de génération (Réglages).
-        # Sinon vide : tout reste sur les outils de Studoo (Azure), rien ne part chez Google.
+        # Sinon vide : tout reste sur les outils de Studoo (LiteLLM), rien ne part chez Google.
         "gemini_key": user_keys.key_for(user.sub, user_keys.JOB_FEATURE.get(body.kind, "")),
     })
     titles = {"podcast": "Podcast", "video": "Vidéo", "fiche": "Fiche", "ocr": "Lecture de copie",
@@ -217,7 +182,6 @@ async def create_job(body: JobIn, user: CurrentUser):
         ))
         row = conn.execute(select(db.jobs).where(db.jobs.c.id == job_id)).mappings().one()
         job = _with_eta(conn, [row])[0]
-    await wake_worker()
     return {"job": job}
 
 
@@ -228,13 +192,6 @@ async def list_jobs(user: CurrentUser, limit: int = Query(20, ge=1, le=100)):
         rows = conn.execute(select(db.jobs).where(db.jobs.c.sub == user.sub)
                             .order_by(desc(db.jobs.c.created_at)).limit(limit)).mappings().all()
         public = _with_eta(conn, rows)
-    now = db.now()
-    if any(_stuck(r, now) for r in rows):
-        try:  # au plus un nouveau réveil toutes les 5 minutes par élève
-            rate_limit(f"rewake:{user.sub}", limit=1, window_seconds=300)
-            await wake_worker()
-        except HTTPException:
-            pass
     return {"jobs": public}
 
 
@@ -263,8 +220,7 @@ async def retry_job(job_id: str, user: CurrentUser):
         if row["status"] != "failed" or not row["payload"]:
             raise HTTPException(409, detail={"code": "cannot_retry", "message": "Relance-la depuis la page de création."})
         conn.execute(update(db.jobs).where(db.jobs.c.id == job_id).values(
-            status="queued", attempts=0, error="", step="En attente du serveur", progress=0))
-    await wake_worker()
+            status="queued", attempts=0, error="", step="En attente du serveur", progress=0, locked_until=None))
     return {"ok": True}
 
 

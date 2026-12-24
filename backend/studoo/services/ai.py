@@ -1,24 +1,19 @@
-"""Choix du moteur d'IA pour chaque demande.
+"""Choix du moteur d'IA pour chaque demande « en direct ».
 
-Par défaut : les outils de Studoo sur Azure (Azure OpenAI GPT-4.1 mini, ressource « studoo-ecriture »,
-payée par le crédit Azure for Students). Aucune donnée ne part chez Google.
-Seulement si l'élève a enregistré SA clé Gemini ET coché cette fonctionnalité : Gemini avec sa clé.
+Par défaut : les IA gratuites de Studoo, uniquement par le serveur LiteLLM d'Emmanuel (services/litellm.py).
+Aucune donnée ne part chez Google. Seulement si l'élève a enregistré SA clé Gemini ET coché cette fonctionnalité :
+Gemini avec sa clé.
 """
-import asyncio
 import base64
-import json
-import logging
 from typing import TypeVar
 
-import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ..config import get_settings
 from ..limits import consume
-from . import fake, gemini, user_keys
+from . import fake, gemini, litellm, user_keys
 
-log = logging.getLogger("studoo.ai")
 T = TypeVar("T", bound=BaseModel)
 
 GROUNDING_RULE = (
@@ -28,58 +23,34 @@ GROUNDING_RULE = (
     "Tu réponds dans la langue des documents (français par défaut)."
 )
 
-UNCONFIGURED = HTTPException(503, detail={"code": "ai_unconfigured", "message":
-                             "L'IA de Studoo n'est pas encore configurée sur ce site. Réessaie plus tard."})
 
-
-def engine_for(sub: str, feature: str) -> str:
-    """« gemini » si l'élève l'a choisi pour cette fonctionnalité (et a une clé valable), sinon « studoo »."""
-    return "gemini" if user_keys.key_for(sub, feature) else "studoo"
-
-
-async def _azure(schema: type[T], prompt: str, system: str, media: list[tuple[bytes, str]], temperature: float) -> T:
-    s = get_settings()
-    content: str | list = prompt
-    if media:
-        content = [{"type": "text", "text": prompt}] + [
-            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}", "detail": "high"}}
-            for data, mime in media]
-    body = {
-        "model": s.azure_openai_model, "temperature": temperature, "max_completion_tokens": 6000,
-        "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "reponse", "schema": schema.model_json_schema(), "strict": False}},
-    }
-    try:
-        async with httpx.AsyncClient(timeout=110) as client:
-            for attempt in range(3):
-                res = await client.post(s.azure_openai_url, json=body, headers={"api-key": s.azure_openai_key})
-                if res.status_code != 429 or attempt == 2:
-                    break
-                await asyncio.sleep(min(8.0, float(res.headers.get("retry-after", 3) or 3)))
-    except httpx.HTTPError:
-        raise HTTPException(502, detail={"code": "ai_unreachable", "message": "L'IA de Studoo ne répond pas. Réessaie dans un instant."})
-    if res.status_code == 429:
-        raise HTTPException(429, detail={"code": "ai_busy", "message": "L'IA de Studoo est très demandée. Réessaie dans une minute."})
-    if res.status_code != 200:
-        log.warning("Azure OpenAI : réponse HTTP %s", res.status_code)
-        raise HTTPException(502, detail={"code": "ai_error", "message": "L'IA n'a pas pu répondre. Réessaie."})
-    try:
-        return schema.model_validate(json.loads(res.json()["choices"][0]["message"]["content"]))
-    except (KeyError, IndexError, ValueError) as exc:
-        raise HTTPException(502, detail={"code": "ai_bad_output", "message": "Réponse de l'IA illisible. Réessaie."}) from exc
+def http_error(exc: litellm.AIError) -> HTTPException:
+    """Erreur de l'IA → réponse HTTP : message en français et, si utile, délai avant de réessayer."""
+    headers = {"Retry-After": str(exc.retry_in)} if exc.retry_in else None
+    return HTTPException(exc.status, detail={"code": exc.code, "message": exc.message, "retry_in": exc.retry_in},
+                         headers=headers)
 
 
 async def generate_json(*, feature: str, tier: str, sub: str, schema: type[T], prompt: str, system: str = "",
-                        media: list[tuple[bytes, str]] | None = None, fake_key: str = "", temperature: float = 0.4) -> T:
-    """Réponse JSON conforme à `schema`, par le moteur choisi pour `feature` (voir user_keys.FEATURES)."""
+                        media: list[tuple[bytes, str]] | None = None, fake_key: str = "", temperature: float = 0.4,
+                        max_tokens: int = 3000, patience: float = 20, names: list[str] | None = None) -> T:
+    """Réponse JSON conforme à `schema`, par le moteur choisi pour `feature` (voir user_keys.FEATURES).
+
+    `tier` vide : suite d'une demande déjà comptée (section suivante d'une fiche, page suivante d'un PDF).
+    """
     key = user_keys.key_for(sub, feature)
     if key:  # choix explicite de l'élève : sa clé, son quota Google
         return await gemini.generate_json(key=key, schema=schema, prompt=prompt, system=system, media=media,
                                           temperature=temperature)
-    s = get_settings()
-    consume(tier, sub)
-    if s.ai_fake_enabled:
+    if tier:
+        consume(tier, sub)
+    if get_settings().ai_fake_enabled:
         return schema.model_validate(fake.answer(fake_key or schema.__name__, prompt))
-    if not (s.azure_openai_key and s.azure_openai_url):
-        raise UNCONFIGURED
-    return await _azure(schema, prompt, system, media or [], temperature)
+    try:
+        return schema.model_validate(await litellm.chat_json(
+            prompt, schema.model_json_schema(), system=system, temperature=temperature, max_tokens=max_tokens,
+            images=[base64.b64encode(data).decode() for data, _ in media or []], patience=patience, names=names))
+    except litellm.AIError as exc:
+        raise http_error(exc) from None
+    except ValidationError:
+        raise HTTPException(502, detail={"code": "ai_bad_output", "message": "Réponse de l'IA illisible. Réessaie."}) from None

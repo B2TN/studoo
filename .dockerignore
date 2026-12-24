@@ -3,5 +3,7 @@
 *
 !backend/studoo
 !worker/requirements.txt
+!worker/requirements-pocket.txt
 !worker/studoo_worker
 **/__pycache__
+**/*.safetensors

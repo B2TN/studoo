@@ -1,6 +1,6 @@
-"""Formes (schémas) des réponses demandées à Gemini.
+"""Formes (schémas) des réponses demandées à l'IA.
 
-Gemini doit répondre en JSON qui respecte exactement ces modèles :
+L'IA doit répondre en JSON qui respecte exactement ces modèles :
 le site peut ainsi les afficher sans deviner leur structure.
 """
 from typing import Literal
@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 # ---------- Transcription ----------
 class Segment(BaseModel):
-    speaker: str = Field(description="Rôle de la personne : Professeur, Élève, Élève 2, Intervenant…")
+    speaker: str = Field(description="Rôle de la personne (Professeur, Élève…), vide si on ne sait pas qui parle")
     text: str
 
 
@@ -36,7 +36,7 @@ Color = Literal["yellow", "pink", "green", "blue", "orange", "lilac"]
 
 
 class Block(BaseModel):
-    type: BlockType
+    type: BlockType = "paragraph"
     title: str = ""
     text: str = ""
     items: list[str] = []
@@ -44,7 +44,7 @@ class Block(BaseModel):
 
 class Section(BaseModel):
     heading: str
-    color: Color
+    color: Color = "yellow"
     blocks: list[Block]
 
 
@@ -70,8 +70,8 @@ class PodcastLine(BaseModel):
 
 class PodcastScript(BaseModel):
     title: str
-    host_a: str = Field(description="Prénom de l'animatrice/animateur A")
-    host_b: str = Field(description="Prénom de l'animatrice/animateur B")
+    host_a: str = Field(default="", description="Prénom de l'animatrice/animateur A")
+    host_b: str = Field(default="", description="Prénom de l'animatrice/animateur B")
     lines: list[PodcastLine]
 
 
@@ -85,7 +85,7 @@ Doodle = Literal[
 class Slide(BaseModel):
     title: str
     bullets: list[str] = Field(description="2 à 4 puces très courtes")
-    doodle: Doodle
+    doodle: Doodle = "idea"  # simple décor : un dessin inventé par l'IA ne doit pas faire rejeter la vidéo
     narration: str = Field(description="Texte lu à voix haute pour cette diapo")
 
 

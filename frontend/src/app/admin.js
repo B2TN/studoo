@@ -145,7 +145,7 @@ function howItWorks() {
     h("ol", { class: "flow" }, FLOW.map(([title, text], i) => h("li", { class: `flow-step c-${["yellow", "blue", "green", "lilac", "orange", "pink"][i % 6]}` },
       h("strong", {}, title), h("span", { class: "small" }, text)))),
     h("p", { class: "small muted" }, "Règles qui tiennent l'ensemble : aucune clé dans le navigateur, cours jamais stockés chez nous, ",
-      "mots de passe des robots jamais enregistrés, tâches chiffrées puis effacées, IA sur Azure (Gemini seulement avec la clé d'un élève). ",
+      "mots de passe des robots jamais enregistrés, tâches chiffrées puis effacées, IA gratuites par LiteLLM (Gemini seulement avec la clé d'un élève). ",
       "Détails : docs/SERVICES.md et docs/ARCHITECTURE.md dans le dépôt GitHub.")));
 }
 
@@ -170,7 +170,7 @@ async function renderAdmin(view, go) {
     h("div", { class: "stats" },
       stat("Comptes", ov.users), stat("Actifs (7 j)", ov.activeUsers7d), stat("Messages non lus", ov.unreadMessages),
       ...Object.entries(LABELS).map(([k, l]) => stat(l, ov.generations[k] || 0))),
-    h("h2", { class: "section" }, "Quotas IA du jour (Azure OpenAI)"),
+    h("h2", { class: "section" }, "Quotas IA du jour (LiteLLM)"),
     h("div", { class: "stats" }, ["lite", "flash"].map((t) => h("div", { class: "stat card sketch" },
       h("strong", {}, { lite: "Petites demandes (rangement, PDF)", flash: "Fiches" }[t]),
       h("div", { class: "bar", style: { margin: "8px 0" } }, h("span", { style: { width: `${Math.min(100, (100 * q[t].used) / Math.max(1, q[t].limit))}%` } })),

@@ -1,12 +1,13 @@
 """Routes IA « en direct » : transcription, estimation du cours, fiches, lecture des PDF scannés.
 
-Par défaut, tout passe par les outils de Studoo sur Azure (Azure AI Speech pour la transcription,
-Azure OpenAI pour le reste). Gemini n'est utilisé qu'avec la clé PERSONNELLE d'un élève qui l'a choisi
+Par défaut, tout passe par le serveur LiteLLM d'Emmanuel (IA gratuites), avec un Whisper local en secours pour la
+transcription. Gemini n'est utilisé qu'avec la clé PERSONNELLE d'un élève qui l'a choisi
 pour cette fonctionnalité (Réglages). Le contenu des cours ne fait que *transiter* ici : rien n'est
 écrit sur disque ni en base. Podcasts, vidéos et exercices passent par le serveur de tâches (routes/jobs.py).
 """
 import base64
 import binascii
+import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -14,8 +15,8 @@ from pydantic import BaseModel, Field, model_validator
 
 from ..deps import User, current_user
 from ..config import get_settings
-from ..limits import consume, count_generation, quota_status, rate
-from ..services import ai, fake, gemini, speech, user_keys
+from ..limits import consume, count_generation, give_back, quota_status, rate
+from ..services import ai, fake, gemini, litellm, sections, speech, user_keys
 from ..services.schemas import Classification, Fiche, OcrResult, Transcript
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -25,6 +26,15 @@ MAX_AUDIO_BYTES = 4 * 1024 * 1024
 MIN_AUDIO_BYTES = 800  # en dessous : enregistrement vide (en-tête seul)
 AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/aac"}
 MAX_SOURCES_CHARS = 400_000
+FICHE_SECTIONS = 6   # une fiche lit au plus 6 × 8 000 caractères (≈ 1 h de cours) : au-delà, le début de chaque cours
+PHOTOS_PER_CALL = 3  # ≈ 1 300 jetons par photo : le lot tient dans le quota par minute de l'offre gratuite
+PATIENCE = 65        # demandes en plusieurs parties : assez pour laisser repartir le quota « par minute »
+WAIT_BUDGET = 150    # … et au plus 2 min 30 en tout : un navigateur ou un proxy abandonne vers 5 min
+PARTIAL_FICHE = "Les IA gratuites sont saturées : cette fiche ne couvre que le début de tes cours. Relance-la plus tard pour la suite."
+
+
+def _patience(started: float) -> float:
+    return min(PATIENCE, max(5, WAIT_BUDGET - (time.monotonic() - started)))
 
 
 class SourceDoc(BaseModel):
@@ -43,10 +53,6 @@ class SourcesIn(BaseModel):
             raise ValueError("Trop de texte : sélectionne moins de cours à la fois.")
         return self
 
-    def as_prompt(self) -> str:
-        docs = "\n\n".join(f"### Document {i + 1} : {s.title}\n{s.text}" for i, s in enumerate(self.sources))
-        return f"DOCUMENTS DE COURS (seule source autorisée) :\n\n{docs}"
-
 
 @router.get("/quota")
 async def quota(user: CurrentUser):
@@ -59,10 +65,10 @@ async def transcribe(
     index: int = Query(0, ge=0, le=60),
     prev: str = Query("", max_length=600),
 ):
-    """Transcrit une tranche d'audio (≈5 min) avec les rôles des intervenants.
+    """Transcrit une tranche d'audio (≈5 min).
 
-    L'audio est lu en mémoire (jamais écrit sur disque), envoyé à Azure AI Speech (ou à Gemini avec la
-    clé de l'élève, s'il l'a choisi), puis supprimé dès la réponse reçue, même en cas d'échec.
+    L'audio est lu en mémoire (jamais écrit sur disque), envoyé à Groq Whisper par LiteLLM (sinon au
+    Whisper local, ou à Gemini avec la clé de l'élève s'il l'a choisi), puis supprimé dès la réponse reçue, même en cas d'échec.
     """
     rate("transcribe", user.sub)
     mime = (request.headers.get("content-type") or "").split(";")[0].strip()
@@ -82,14 +88,17 @@ async def transcribe(
         if gemini_key:  # choix de l'élève : Gemini avec SA clé
             result = await gemini.generate_json(key=gemini_key, schema=Transcript, prompt=_gemini_prompt(prev),
                                                 media=[(audio, mime)], temperature=0.1)
-        elif s.speech_key:  # par défaut : Azure AI Speech (voir services/speech.py)
-            consume("lite", user.sub)  # même compteur d'usage que les autres IA du site
-            result = await speech.transcribe(audio, mime, key=s.speech_key, region=s.speech_region)
         elif s.ai_fake_enabled:
             result = Transcript.model_validate(fake.answer("Transcript", ""))
-        else:
-            raise HTTPException(503, detail={"code": "stt_unconfigured", "message":
-                                "La transcription n'est pas encore configurée sur ce site (service de transcription absent)."})
+        else:  # par défaut : Groq Whisper par LiteLLM, puis Whisper local (voir services/speech.py)
+            consume("lite", user.sub)  # même compteur d'usage que les autres IA du site
+            try:
+                result = await speech.transcribe(audio, mime)
+            except litellm.AIError:
+                give_back("lite", user.sub)
+                raise
+    except litellm.AIError as exc:
+        raise ai.http_error(exc) from None
     finally:
         del audio  # on oublie l'audio immédiatement, même en cas d'échec
     if index == 0:
@@ -139,25 +148,36 @@ async def classify(body: ClassifyIn, user: CurrentUser):
         f"EXTRAIT :\n{body.excerpt}"
     )
     return await ai.generate_json(feature="classement", tier="lite", sub=user.sub, schema=Classification, prompt=prompt,
-                                  temperature=0.2)
+                                  temperature=0.2, max_tokens=400, names=[user.name])
 
 
-@router.post("/fiche", response_model=Fiche)
+class FicheOut(Fiche):
+    notice: str = ""
+
+
+@router.post("/fiche", response_model=FicheOut)
 async def fiche(body: SourcesIn, user: CurrentUser):
+    """Fiche de révision. Cours long : écrite section par section (quota gratuit par minute), puis assemblée."""
     rate("gen", user.sub)
-    prompt = (
-        "Crée une fiche de révision claire et visuelle à partir des documents ci-dessous.\n"
-        f"Cours : {body.course or 'non précisé'} · Chapitre : {body.chapter or 'non précisé'}.\n"
-        "- 2 à 6 sections, chacune avec une couleur de surligneur différente.\n"
-        "- Utilise les types de blocs : définition, formule, liste, exemple, attention (warning), astuce (tip), date.\n"
-        "- Phrases courtes, vocabulaire du cours, rien d'inventé.\n"
-        "- Quiz : questions dont la réponse est dans les documents.\n\n"
-        + body.as_prompt()
-    )
-    result = await ai.generate_json(feature="fiche", tier="flash", sub=user.sub, schema=Fiche, prompt=prompt,
-                                    system=ai.GROUNDING_RULE)
+    sources = [s.model_dump() for s in body.sources]
+    if user_keys.key_for(user.sub, "fiche"):  # Gemini lit tout d'un coup
+        texts, cut = ["\n\n".join(f"=== COURS {i + 1} : {s['title']} ===\n{s['text']}" for i, s in enumerate(sources))], False
+    else:
+        texts, cut = sections.slices(sources, sections.needed(sources, FICHE_SECTIONS))
+    parts, notice, started = [], sections.CUT_NOTICE if cut else "", time.monotonic()
+    for i, text in enumerate(texts):
+        try:
+            parts.append((await ai.generate_json(
+                feature="fiche", tier="" if i else "flash", sub=user.sub, schema=Fiche, system=ai.GROUNDING_RULE,
+                prompt=sections.fiche_prompt(text, body.course, body.chapter, i, len(texts)),
+                patience=_patience(started), names=[user.name])).model_dump())
+        except HTTPException:
+            if not parts:
+                raise
+            notice = PARTIAL_FICHE  # les sections déjà écrites ne sont pas perdues
+            break
     count_generation("fiche")
-    return result
+    return {**sections.merge_fiches(parts), "notice": notice}
 
 
 class OcrImage(BaseModel):
@@ -184,7 +204,13 @@ async def ocr(body: OcrIn, user: CurrentUser):
         "en Markdown : titres, listes, formules (en texte simple). Décris brièvement les schémas entre crochets. "
         "N'ajoute rien qui n'est pas écrit."
     )
-    result = await ai.generate_json(feature="photos", tier="lite", sub=user.sub, schema=OcrResult, prompt=prompt,
-                                    media=media, temperature=0.1)
+    if user_keys.key_for(user.sub, "photos"):
+        batches = [media]
+    else:
+        batches = [media[i:i + PHOTOS_PER_CALL] for i in range(0, len(media), PHOTOS_PER_CALL)]
+    started = time.monotonic()
+    pages = [await ai.generate_json(feature="photos", tier="" if i else "lite", sub=user.sub, schema=OcrResult,
+                                    prompt=prompt, media=batch, temperature=0.1, patience=_patience(started))
+             for i, batch in enumerate(batches)]
     count_generation("scan")
-    return result
+    return {"text": "\n\n".join(p.text for p in pages), "language": pages[0].language}

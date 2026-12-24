@@ -96,6 +96,15 @@ def consume(tier: str, sub: str) -> None:
     db.increment(db.user_ai_usage, {"day": day, "sub": sub})
 
 
+def give_back(tier: str, sub: str) -> None:
+    """Rend une demande qui n'a pas abouti faute d'IA disponible : les nouveaux essais automatiques n'usent pas le quota."""
+    day = db.today()
+    with db.get_engine().begin() as conn:
+        for table, keys in ((db.ai_usage, {"day": day, "tier": tier}), (db.user_ai_usage, {"day": day, "sub": sub})):
+            conn.execute(table.update().where(table.c.count > 0, *(table.c[k] == v for k, v in keys.items()))
+                         .values(count=table.c.count - 1))
+
+
 def consume_job(sub: str) -> None:
     """Une génération de plus sur le serveur de tâches aujourd'hui ; 429 si la limite quotidienne est atteinte."""
     day = db.today()

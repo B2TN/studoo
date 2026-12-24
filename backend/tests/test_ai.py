@@ -16,7 +16,7 @@ AUDIO = b"\x1a\x45\xdf\xa3" + b"\x00" * 2000  # en-tête WebM + données (≈ 2 
 def test_transcribe_chunk(logged):
     res = logged.post("/api/ai/transcribe?index=0", content=AUDIO, headers={"Content-Type": "audio/webm"})
     assert res.status_code == 200
-    assert res.json()["segments"][0]["speaker"] == "Professeur"
+    assert res.json()["segments"][0]["speaker"] == ""  # Whisper ne sait pas qui parle
     assert db.read_count(db.generations, {"day": db.today(), "kind": "transcription"}) == 1
 
 

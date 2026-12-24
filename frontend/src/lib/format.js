@@ -39,16 +39,19 @@ export function plural(n, one, many = `${one}s`) {
   return `${n} ${n > 1 ? many : one}`;
 }
 
-/** Transcription → Markdown : « **Professeur :** texte ». */
+/** « Professeur : texte », ou le texte seul quand on ne sait pas qui parle. */
+export const spoken = (seg) => (seg.speaker ? `${seg.speaker} : ${seg.text}` : seg.text);
+
+/** Transcription → Markdown : « **Professeur :** texte », ou des paragraphes simples sans intervenant connu. */
 export function transcriptToMarkdown(title, segments) {
   const lines = [`# ${title}`, ""];
   let last = null;
   for (const seg of segments) {
-    if (seg.speaker === last && lines.length) {
+    if (seg.speaker && seg.speaker === last) {
       lines[lines.length - 2] += ` ${seg.text}`;
       continue;
     }
-    lines.push(`**${seg.speaker} :** ${seg.text}`, "");
+    lines.push(seg.speaker ? `**${seg.speaker} :** ${seg.text}` : seg.text, "");
     last = seg.speaker;
   }
   return lines.join("\n");

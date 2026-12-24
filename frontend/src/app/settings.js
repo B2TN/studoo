@@ -110,7 +110,7 @@ function geminiKeySection() {
   api("/api/me/gemini-key").then(paint).catch(() => mount(box, h("p", { class: "small muted" }, "Impossible de vérifier ta clé pour l'instant.")));
   return h("section", { class: "card sketch stack", style: { marginTop: "22px" } },
     h("h2", {}, "Gemini avec ta propre clé (facultatif)"),
-    h("p", { class: "small" }, "Par défaut, Studoo fait tout avec ses propres outils, hébergés chez Microsoft Azure (données stockées en Europe) : ",
+    h("p", { class: "small" }, "Par défaut, Studoo utilise ses propres outils et des IA gratuites (détail dans la page Données personnelles) : ",
       h("strong", {}, "rien n'est envoyé à Google"), ". Si tu préfères Gemini pour certaines fonctionnalités, tu peux ajouter ta clé, puis choisir lesquelles."),
     h("details", { class: "small" }, h("summary", {}, "Ce qui part chez Google si tu l'utilises"),
       h("p", {}, "Seulement pour les fonctionnalités que tu coches, Studoo envoie à l'API Gemini de Google, avec ta clé :"),

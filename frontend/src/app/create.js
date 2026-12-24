@@ -93,7 +93,8 @@ async function runGeneration(type, { sourcesFiles, dest, option, tree, out, go }
 
   if (type === "fiche") {
     prog.step(1); setBar(0.3);
-    const fiche = await generateFiche(payload);
+    const { notice, ...fiche } = await generateFiche(payload);
+    if (notice) toast(notice, "info", 10000);
     prog.step(2); setBar(0.9);
     const file = await drive.save({
       parentId: folderId, name: `Fiche — ${safeName(fiche.title, 70)}.json`, mimeType: "application/json", kind: "fiche",
@@ -164,10 +165,10 @@ export async function render({ view, params, data, go, refreshQuota }) {
   const options = type === "podcast" ? choiceGroup("duree", PODCAST, 10) : type === "video" ? choiceGroup("format", VIDEO, "short")
     : type === "exercices" ? [choiceGroup("sorte", SHEET_TYPES, "entrainement"),
       h("h3", { class: "section small-title" }, "Difficulté"), choiceGroup("niveau", DIFFICULTIES, "progressif")] : null;
-  // Voix fixes (itération 4) : dialogue Vivienne + Henri pour les podcasts, Vivienne pour les vidéos.
+  // Voix fixes : dialogue à deux voix pour les podcasts, une seule pour les vidéos (voix locales du serveur).
   const voices = type === "fiche" || type === "exercices" ? null : h("p", { class: "small muted voice-info" }, icon("headphones"),
-    type === "podcast" ? " Lu par Vivienne et Henri, voix de synthèse (IA), au rythme d'une émission de radio."
-      : " Commentée par Vivienne, voix de synthèse (IA), au rythme d'une émission de radio.");
+    type === "podcast" ? " Dialogue lu par une narratrice et un narrateur : des voix générées par IA, au rythme d'une émission de radio."
+      : " Commentée par une voix générée par IA, au rythme d'une émission de radio.");
   const destSel = h("select", { class: "input", id: "dest" }, tree.flatMap((c) => [
     h("option", { value: `${c.id}|`, }, `${c.name} (racine)`),
     ...c.chapters.map((ch) => h("option", { value: `${c.id}|${ch.id}` }, `${c.name} › ${ch.name}`)),
@@ -231,7 +232,7 @@ export async function render({ view, params, data, go, refreshQuota }) {
     h("div", { class: "field" }, h("label", { for: "dest" }, "Dossier (par défaut : le chapitre du dernier cours coché)"), destSel),
     err,
     h("div", {}, submit),
-    type !== "fiche" ? h("p", { class: "small muted" }, "Fabriqué sur le serveur de Studoo en quelques minutes : tu pourras fermer la page.") : null,
+    type !== "fiche" ? h("p", { class: "small muted" }, "Fabriqué sur le serveur de Studoo en plusieurs minutes (davantage pour un long podcast) : tu pourras fermer la page.") : null,
     type === "exercices" ? h("p", { class: "small muted" }, "Les exercices viennent uniquement de tes cours. Le corrigé est caché : tu le révèles quand tu veux, et tu peux faire corriger ta copie en photo.") : null);
 
   mount(view,

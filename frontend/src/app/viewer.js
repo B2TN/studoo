@@ -34,7 +34,7 @@ function revealButton(revealAll) {
   return btn;
 }
 
-/** Photos de la copie → réduites dans le navigateur → correction sur le serveur (GPT-4.1 mini). */
+/** Photos de la copie → réduites dans le navigateur → correction sur le serveur (IA de vision par LiteLLM, sinon lecteur local). */
 function correctPanel(file, sheetDoc) {
   const photos = [];
   const thumbs = h("div", { class: "thumbs" });
@@ -58,7 +58,7 @@ function correctPanel(file, sheetDoc) {
   const card = h("section", { class: "card sketch stack correct-panel" },
     h("h2", {}, "Faire corriger ma copie"),
     h("p", {}, "Prends en photo chaque page de ta copie, bien à plat et éclairée (8 pages au plus). ",
-      h("span", { class: "small muted" }, "Les photos sont lues par l'IA de Microsoft (GPT-4.1 mini) pour la correction, puis effacées.")),
+      h("span", { class: "small muted" }, "Les photos sont lues par une IA (Groq, ou le serveur de Studoo si elle est saturée), puis effacées. Cache ton nom sur la copie.")),
     h("div", { class: "row" },
       h("button", { class: "btn", type: "button", onclick: () => camera.click() }, icon("camera"), "Prendre une photo"),
       h("button", { class: "btn", type: "button", onclick: () => input.click() }, icon("photo"), "Choisir des images")),

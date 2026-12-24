@@ -31,7 +31,7 @@
   </script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "BastosDev", "url": "https://studoo-app.vercel.app/", "logo": "https://studoo-app.vercel.app/icon-512.png", "sameAs": ["https://github.com/B2TN"]}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Studoo", "url": "https://studoo-app.vercel.app/", "inLanguage": "fr", "publisher": {"@type": "Organization", "name": "BastosDev"}}</script>
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Studoo est-il gratuit ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui, entièrement : pas d'abonnement, pas de publicité, pas de revente de données. Des limites quotidiennes par élève protègent le service (détail dans la page Données personnelles)."}}, {"@type": "Question", "name": "Où sont stockés mes cours ?", "acceptedAnswer": {"@type": "Answer", "text": "Dans ton propre Google Drive, dossier « Studoo ». Studoo ne voit que les fichiers qu'il a créés, jamais le reste de ton Drive."}}, {"@type": "Question", "name": "Quelle IA utilise Studoo ?", "acceptedAnswer": {"@type": "Answer", "text": "Les outils de Studoo sur Microsoft Azure (transcription, voix, écriture) et un modèle open source sur son propre serveur pour lire les photos. Google Gemini n'est utilisé que si tu choisis d'ajouter ta propre clé."}}, {"@type": "Question", "name": "Faut-il créer un compte ?", "acceptedAnswer": {"@type": "Answer", "text": "Non : on se connecte avec son compte Google, qui sert aussi au stockage dans le Drive."}}, {"@type": "Question", "name": "L'IA peut-elle se tromper ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui : fiches, podcasts, vidéos et corrections sont faits uniquement à partir de tes cours, mais une IA peut se tromper. Vérifie avec ton cours et ton professeur."}}]}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Studoo est-il gratuit ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui, entièrement : pas d'abonnement, pas de publicité, pas de revente de données. Des limites quotidiennes par élève protègent le service (détail dans la page Données personnelles)."}}, {"@type": "Question", "name": "Où sont stockés mes cours ?", "acceptedAnswer": {"@type": "Answer", "text": "Dans ton propre Google Drive, dossier « Studoo ». Studoo ne voit que les fichiers qu'il a créés, jamais le reste de ton Drive."}}, {"@type": "Question", "name": "Quelle IA utilise Studoo ?", "acceptedAnswer": {"@type": "Answer", "text": "Des IA gratuites (Groq, puis Cloudflare et OpenRouter en secours) pour transcrire, écrire et lire les photos, et des modèles open source sur le serveur de Studoo pour les voix et les secours. Google Gemini n'est utilisé que si tu choisis d'ajouter ta propre clé."}}, {"@type": "Question", "name": "Faut-il créer un compte ?", "acceptedAnswer": {"@type": "Answer", "text": "Non : on se connecte avec son compte Google, qui sert aussi au stockage dans le Drive."}}, {"@type": "Question", "name": "L'IA peut-elle se tromper ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui : fiches, podcasts, vidéos et corrections sont faits uniquement à partir de tes cours, mais une IA peut se tromper. Vérifie avec ton cours et ton professeur."}}]}</script>
   <script type="module" src="/src/main.js"></script>
 </head>
 <body>
@@ -71,7 +71,7 @@
         <div class="tool-grid">
           <article class="tool-card c-pink">
             <h3><a class="card-link" href="/outils/transcrire-un-cours">Enregistre ton cours</a></h3>
-            <p>Lance le micro, écoute le prof. Studoo écrit tout et indique <strong>qui parle</strong> : « Professeur : … », « Élève : … ». L'audio est effacé juste après : seul le texte est gardé.</p>
+            <p>Lance le micro, écoute le prof. Studoo écrit tout à ta place, <strong>sans noter qui parle</strong>. L'audio est effacé juste après : seul le texte est gardé.</p>
           </article>
           <article class="tool-card c-yellow">
             <h3>Numérise tes feuilles</h3>
@@ -116,7 +116,7 @@
           <li>Tout est enregistré dans <strong>ton</strong> Google Drive, pas sur nos serveurs.</li>
           <li>Studoo ne voit que les fichiers qu'il a créés lui-même, jamais le reste de ton Drive.</li>
           <li>Aucun enregistrement audio n'est conservé, pour respecter tes profs.</li>
-          <li>L'IA tourne sur les serveurs Microsoft Azure de Studoo : rien n'est envoyé à Google Gemini, sauf si tu choisis d'y mettre ta propre clé.</li>
+          <li>Le texte de tes cours n'est envoyé qu'aux IA nécessaires, sans ton compte ni ton e-mail. Rien n'est envoyé à Google Gemini, sauf si tu choisis d'y mettre ta propre clé.</li>
           <li>Pas de pub, pas de revente de données. <a href="/rgpd">Tout savoir sur tes données</a>.</li>
         </ul>
       </section>
@@ -126,7 +126,7 @@
         <div class="stack">
           <details class="card sketch faq-item"><summary>Studoo est-il gratuit ?</summary><p>Oui, entièrement : pas d'abonnement, pas de publicité, pas de revente de données. Des limites quotidiennes par élève protègent le service (détail dans la page Données personnelles).</p></details>
           <details class="card sketch faq-item"><summary>Où sont stockés mes cours ?</summary><p>Dans ton propre Google Drive, dossier « Studoo ». Studoo ne voit que les fichiers qu'il a créés, jamais le reste de ton Drive.</p></details>
-          <details class="card sketch faq-item"><summary>Quelle IA utilise Studoo ?</summary><p>Les outils de Studoo sur Microsoft Azure (transcription, voix, écriture) et un modèle open source sur son propre serveur pour lire les photos. Google Gemini n'est utilisé que si tu choisis d'ajouter ta propre clé.</p></details>
+          <details class="card sketch faq-item"><summary>Quelle IA utilise Studoo ?</summary><p>Des IA gratuites (Groq, puis Cloudflare et OpenRouter en secours) pour transcrire, écrire et lire les photos, et des modèles open source sur le serveur de Studoo pour les voix et les secours. Google Gemini n'est utilisé que si tu choisis d'ajouter ta propre clé.</p></details>
           <details class="card sketch faq-item"><summary>Faut-il créer un compte ?</summary><p>Non : on se connecte avec son compte Google, qui sert aussi au stockage dans le Drive.</p></details>
           <details class="card sketch faq-item"><summary>L'IA peut-elle se tromper ?</summary><p>Oui : fiches, podcasts, vidéos et corrections sont faits uniquement à partir de tes cours, mais une IA peut se tromper. Vérifie avec ton cours et ton professeur.</p></details>
         </div>

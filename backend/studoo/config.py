@@ -1,7 +1,7 @@
 """Réglages de l'application, lus depuis les variables d'environnement.
 
 Aucune clé n'est écrite dans le code : tout passe par l'environnement
-(fichier `.env` en local, variables Vercel en production).
+(fichier `.env` en local, variables du conteneur en production).
 """
 from functools import lru_cache
 from urllib.parse import urlparse
@@ -20,20 +20,20 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
 
-    # IA de Studoo : Azure OpenAI (GPT-4.1 mini, ressource « studoo-ecriture », crédit Azure for Students).
-    # Adresse du type https://<ressource>.openai.azure.com/openai/v1/chat/completions
-    azure_openai_key: str = ""
-    azure_openai_url: str = ""
-    azure_openai_model: str = "gpt-4.1-mini"
+    # IA de Studoo : le serveur LiteLLM d'Emmanuel (réseau Docker privé), seul interlocuteur pour le texte, la vision
+    # et la transcription. Les noms de modèles sont LOGIQUES : LiteLLM choisit derrière un fournisseur gratuit.
+    litellm_base_url: str = "http://litellm:4000/v1"
+    litellm_api_key: str = ""
+    studoo_text_model: str = "studoo-texte"
+    studoo_vision_model: str = "studoo-vision"
+    studoo_transcription_model: str = "studoo-transcription"
+    # Secours de transcription : Whisper local du serveur de tâches, ex. http://studoo-worker:8010 ; vide = pas de secours
+    studoo_whisper_url: str = ""
 
     # Gemini : UNIQUEMENT avec la clé personnelle d'un élève qui l'a choisi (aucune clé du site).
     gemini_model_flash: str = "gemini-flash-latest"
 
-    # Transcription des cours : Azure AI Speech (service « studoo-voix », offre gratuite F0)
-    speech_key: str = ""
-    speech_region: str = "italynorth"
-
-    # Quotas quotidiens de l'IA du site (partagés entre tous les élèves, pour tenir dans le crédit Azure)
+    # Quotas quotidiens de l'IA du site (partagés entre tous les élèves, pour rester dans les offres gratuites)
     quota_lite_per_day: int = 2000
     quota_flash_per_day: int = 300
     quota_user_per_day: int = 60   # demandes d'IA « en direct » par élève et par jour (transcription, rangement, fiches, PDF)
@@ -48,7 +48,6 @@ class Settings(BaseSettings):
     # clé publique des notifications web, nombre max de tâches en attente par élève (anti-spam)
     job_secret: str = Field(default="dev-job-secret-change-me-dev-job-secret", min_length=32)
     vapid_public_key: str = ""
-    worker_queue_url: str = ""  # file Azure « studoo-jobs » + jeton SAS d'ajout seul (réveil du serveur de tâches)
     max_pending_jobs: int = 5
     # E-mail « c'est prêt » de secours (Brevo, réglé sur le serveur de tâches) : à mettre à 1 seulement quand il est
     # vraiment configuré, pour que le site ne promette pas d'e-mail qui ne part pas.
@@ -83,7 +82,7 @@ class Settings(BaseSettings):
     @property
     def ai_fake_enabled(self) -> bool:
         # Le mode « IA factice » sert aux tests et aux démos locales uniquement.
-        return self.is_local and (self.ai_fake or not self.azure_openai_key)
+        return self.is_local and (self.ai_fake or not self.litellm_api_key)
 
 
 DEFAULT_SECRET = "dev-secret-change-me-dev-secret-change-me"

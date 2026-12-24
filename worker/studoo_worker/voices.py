@@ -1,45 +1,32 @@
-"""Voix des podcasts et des vidéos.
+"""Voix des podcasts et des vidéos, fabriquées sur le processeur du serveur (rien ne sort).
 
-Voix choisies (itération 4) : podcasts = dialogue Vivienne (A) + Henri (B) ; vidéos = Vivienne seule.
-Allure « radio » : un peu plus lent (−5 %, réglé dans le moteur de voix : pas d'étirement du son), phrases
-découpées, pauses aux virgules et entre les phrases, volume égalisé (−16 LUFS).
-
-Ordre d'essai :
-1. Azure AI Speech, Vivienne + Henri (offre gratuite F0 : 500 000 caractères par mois) ;
-2. Azure AI Speech, Denise + Henri (mêmes réglages) si Vivienne ne répond pas — signalé à l'élève ;
-3. Gemini TTS avec la clé PERSONNELLE de l'élève, seulement s'il a choisi Gemini pour les podcasts/vidéos — signalé ;
-4. les voix open source locales (Kokoro / Piper) — signalé.
-Tout sort en MP3 24 kHz mono 96 kbit/s (voir media.MP3_ARGS).
+Podcasts = dialogue à deux voix (A et B) ; vidéos = une seule (settings.VIDEO_VOICE).
+1. Pocket TTS (narrator.py) : phrase par phrase, réécoutée ; volume réglé par un gain constant.
+2. Secours : Kokoro et Piper (tts.py), pour TOUT le fichier : jamais deux moteurs mélangés dans un même podcast.
+Gemini TTS : seulement avec la clé PERSONNELLE d'un élève qui a choisi Gemini pour les podcasts/vidéos.
+Tout sort en MP3 24 kHz mono 96 kbit/s (media.MP3_ARGS).
 """
 import base64
 import logging
 import re
-import time
-from concurrent.futures import ThreadPoolExecutor
-from xml.sax.saxutils import escape
 
 import httpx
 
-from . import media, settings, tts
+from . import media, narrator, pocket, settings, tts
 
 log = logging.getLogger(__name__)
 
-# Voix (A, B). La vidéo n'utilise que la voix A.
-MAIN = ("fr-FR-VivienneMultilingualNeural", "fr-FR-HenriNeural")
-BACKUP = ("fr-FR-DeniseNeural", "fr-FR-HenriNeural")
 GEMINI_VOICES = {"A": "Kore", "B": "Puck"}
-CHUNK_CHARS = 2500  # par demande : bien sous la limite d'Azure (10 min de son)
-RATE = "-5%"         # un peu plus lent qu'une conversation : allure radio
-SENTENCE_PAUSE = "250ms"
-COMMA_PAUSE = "120ms"
-TURN_PAUSE = "300ms"  # entre deux répliques
+CHUNK_CHARS = 2500      # un MP3 par morceau : la progression avance et la mémoire reste petite
+SENTENCE_PAUSE = 0.25   # secondes
+TURN_PAUSE = 0.3        # entre deux répliques
 
-NOTICE_BACKUP = "La voix de Vivienne n'était pas disponible : ce fichier est lu par Denise et Henri."
-NOTICE_OTHER = "Les voix Vivienne et Henri n'étaient pas disponibles : ce fichier est lu par des voix de secours."
+NOTICE_GEMINI = "Gemini n'a pas répondu : ce fichier est lu par les voix de Studoo."
+NOTICE_BACKUP = "Voix habituelles indisponibles : ce fichier est lu par des voix de secours, moins naturelles."
 
 
 class Voiced(list):
-    """Liste de MP3 (un par groupe), avec `notice` : message pour l'élève si des voix de secours ont servi."""
+    """Liste de MP3 (un par groupe), avec `notice` : message pour l'élève si le moteur choisi n'a pas répondu."""
     notice = ""
 
 
@@ -54,57 +41,7 @@ def _chunks(lines: list[tuple[str, str]]) -> list[list[tuple[str, str]]]:
     return out + ([cur] if cur else [])
 
 
-# ---------- 1. Azure AI Speech ----------
-def _sentences(text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[.!?…])\s+", text.strip()) if s]
-
-
-def ssml(lines: list[tuple[str, str]], voices: tuple[str, str]) -> str:
-    """SSML « radio » : une phrase par <s>, pauses réglées, vitesse réglée par le moteur (prosody)."""
-    parts = []
-    for who, text in lines:
-        body = f"<break time='{SENTENCE_PAUSE}'/>".join(f"<s>{escape(s)}</s>" for s in _sentences(text))
-        parts.append(f"<voice name='{voices[0] if who == 'A' else voices[1]}'>"
-                     f"<mstts:silence type='Comma-exact' value='{COMMA_PAUSE}'/>"
-                     f"<prosody rate='{RATE}'>{body}</prosody><break time='{TURN_PAUSE}'/></voice>")
-    return ("<speak version='1.0' xml:lang='fr-FR' xmlns:mstts='http://www.w3.org/2001/mstts'>"
-            + "".join(parts) + "</speak>")
-
-
-def _azure_one(lines: list[tuple[str, str]], voices: tuple[str, str], client: httpx.Client) -> bytes:
-    body = ssml(lines, voices)
-    url = f"https://{settings.SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1"
-    headers = {"Ocp-Apim-Subscription-Key": settings.SPEECH_KEY, "Content-Type": "application/ssml+xml",
-               "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3", "User-Agent": "studoo-worker"}
-    hangs = 0
-    for attempt in range(8):
-        try:
-            res = client.post(url, content=body.encode(), headers=headers)
-        except httpx.TransportError:  # demande restée bloquée (vu le 26/11/2026) : on la renvoie
-            hangs += 1
-            if hangs > 3:
-                raise
-            log.info("Voix Azure : morceau sans réponse, nouvel essai")
-            continue
-        if res.status_code == 429 and attempt < 7:  # offre gratuite : 20 demandes par minute
-            time.sleep(min(30.0, float(res.headers.get("retry-after", 5) or 5)))
-            continue
-        if res.status_code >= 500 and hangs < 3:
-            hangs += 1
-            time.sleep(2)
-            continue
-        res.raise_for_status()
-        return res.content
-    raise RuntimeError("Azure Speech : trop de demandes")
-
-
-def _azure(groups: list[list[tuple[str, str]]], voices: tuple[str, str]) -> list[bytes]:
-    # Un morceau de 2 500 caractères se fabrique en 10 à 15 s : au-delà de 60 s, la demande est bloquée.
-    with httpx.Client(timeout=httpx.Timeout(60, connect=10)) as client, ThreadPoolExecutor(4) as pool:
-        return list(pool.map(lambda g: _azure_one(g, voices, client), groups))
-
-
-# ---------- 2. Gemini TTS (clé de l'élève) ----------
+# ---------- Gemini TTS (clé de l'élève) ----------
 def _gemini_one(lines: list[tuple[str, str]], key: str, client: httpx.Client) -> bytes:
     speakers = sorted({who for who, _ in lines})
     if len(speakers) > 1:
@@ -127,53 +64,74 @@ def _gemini(groups: list[list[tuple[str, str]]], key: str) -> list[bytes]:
         return [_gemini_one(g, key, client) for g in groups]  # l'une après l'autre : petit quota gratuit
 
 
-# ---------- 3. Voix open source locales ----------
-def _local(groups: list[list[tuple[str, str]]]) -> list[bytes]:
+# ---------- Voix du serveur ----------
+def sentences(text: str) -> list[str]:
+    """Coupe après « . ! ? … » quand une majuscule, un chiffre ou un guillemet suit, sauf après « M. » ou « Dr. »."""
+    return [s for s in re.split(r"(?:(?<=[.!?…])|(?<=[.!?…]\s»))(?<!\bM\.)(?<!\bMM\.)(?<!\b[DP]r\.)\s+(?=[«\"“(—–-]?\s*[A-ZÀ-ÖØ-ÞŒ0-9])",
+                                text.strip()) if s]
+
+
+def _assemble(groups: list[list[tuple[str, str]]], sound) -> list:
+    """Un son par groupe : phrases séparées par de courts silences ; `sound(orateur, phrase)` donne chaque phrase."""
     import numpy as np
-    out = []
     for group in groups:
-        parts = []
+        parts = [tts.silence(0)]
         for who, text in group:
-            parts += [tts.say(text, who, "naturelle"), tts.silence(0.3)]
-        out.append(media.mp3(np.concatenate(parts)))
+            for sentence in sentences(text):
+                parts += [sound(who, sentence), tts.silence(SENTENCE_PAUSE)]
+            parts.append(tts.silence(TURN_PAUSE))
+        yield np.concatenate(parts)
+
+
+def _pocket(groups: list[list[tuple[str, str]]], job_id: str, progress) -> list[bytes]:
+    said = [(who, s) for group in groups for who, text in group for s in sentences(text)]
+    spoken = [i for i, (_, s) in enumerate(said) if any(c.isalnum() for c in s)]
+    speakers = {said[i][0] for i in spoken}
+    pocket.check_ready(speakers)
+    audios = dict(zip(spoken, map(tts.trim, narrator.read([said[i] for i in spoken], job_id, progress))))
+    for who in speakers:
+        mine = [i for i in spoken if said[i][0] == who]
+        audios.update(zip(mine, tts.level([audios[i] for i in mine])))
+    order = iter(range(len(said)))
+    return [media.mp3(audio / 2, media.LIMITER) for audio in _assemble(
+        groups, lambda who, sentence: tts.fade(audios.get(next(order), tts.silence(0))))]
+
+
+def _backup(groups: list[list[tuple[str, str]]], progress) -> list[bytes]:
+    out = []
+    for audio in _assemble(groups, lambda who, sentence: tts.say(sentence, who)):
+        out.append(media.normalize_mp3(media.mp3(audio)))
+        progress(len(out) / len(groups))
     return out
 
 
-def _try(label: str, fn) -> list[bytes] | None:
-    try:
-        return fn()
-    except Exception as exc:  # noqa: BLE001 - quota épuisé, panne… : on passe au secours suivant
-        log.warning("%s indisponible (%s) : secours", label,
-                    getattr(getattr(exc, "response", None), "status_code", None) or type(exc).__name__)
-        return None
-
-
-def synthesize_groups(groups: list[list[tuple[str, str]]], *, gemini_key: str = "", **_old) -> Voiced:
-    """Une liste de groupes de répliques (orateur « A »/« B », texte) → un MP3 par groupe, dans le même ordre.
-
-    Chaque MP3 a son volume égalisé ; `.notice` dit à l'élève si des voix de secours ont servi.
-    """
-    chars = sum(len(t) for g in groups for _, t in g)
+def synthesize_groups(groups: list[list[tuple[str, str]]], *, gemini_key: str = "", job_id: str = "",
+                      progress=lambda done: None) -> Voiced:
+    """Une liste de groupes de répliques (orateur « A »/« B », texte) → un MP3 par groupe, dans le même ordre."""
     out, notice = None, ""
-    if settings.SPEECH_KEY:
-        out = _try("Voix Azure (Vivienne + Henri)", lambda: _azure(groups, MAIN))
-        if out is None:
-            out, notice = _try("Voix Azure (Denise + Henri)", lambda: _azure(groups, BACKUP)), NOTICE_BACKUP
-        if out is not None:
-            log.info("Voix Azure : %d morceaux, %d caractères", len(groups), chars)
-    if out is None and gemini_key:
-        out, notice = _try("Gemini TTS (clé de l'élève)", lambda: _gemini(groups, gemini_key)), NOTICE_OTHER
+    if gemini_key:
+        try:
+            out = [media.normalize_mp3(clip) for clip in _gemini(groups, gemini_key)]
+        except Exception as exc:  # noqa: BLE001 - quota de l'élève épuisé, panne… : voix de Studoo
+            log.warning("Gemini TTS (clé de l'élève) indisponible (%s) : voix locales",
+                        getattr(getattr(exc, "response", None), "status_code", None) or type(exc).__name__)
+            notice = NOTICE_GEMINI
     if out is None:
-        out, notice = _local(groups), NOTICE_OTHER
-    result = Voiced(media.normalize_mp3(clip) for clip in out)
+        try:
+            out = _pocket(groups, job_id, progress)
+        except pocket.PocketError as exc:
+            log.warning("Pocket TTS indisponible (%s) : voix de secours", exc)
+            out, notice = _backup(groups, progress), NOTICE_BACKUP
+    result = Voiced(out)
     result.notice = notice
     return result
 
 
-def synthesize(lines: list[tuple[str, str]], *, gemini_key: str = "", **_old) -> tuple[bytes, str]:
+def synthesize(lines: list[tuple[str, str]], *, gemini_key: str = "", job_id: str = "",
+               progress=lambda done: None) -> tuple[bytes, str]:
     """Un dialogue entier → (un seul MP3, message pour l'élève ou "")."""
     lines = [(who, " ".join(text.split())) for who, text in lines if text.strip()]
     if not lines:
         return media.silence_mp3(1), ""
-    clips = synthesize_groups(_chunks(lines), gemini_key=gemini_key)
+    clips = synthesize_groups(_chunks(lines), gemini_key=gemini_key, job_id=job_id, progress=progress)
     return media.join_mp3(clips), clips.notice

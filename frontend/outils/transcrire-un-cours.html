@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Transcrire un cours enregistré en texte, gratuitement · Studoo</title>
-  <meta name="description" content="Enregistre ton cours au micro : Studoo le transcrit en texte avec « Professeur : » et « Élève : », puis efface l'audio. Gratuit, rangé dans ton Google Drive.">
+  <meta name="description" content="Enregistre ton cours au micro : Studoo le transcrit en texte, puis efface l'audio. Gratuit, rangé dans ton Google Drive.">
   <link rel="canonical" href="https://studoo-app.vercel.app/outils/transcrire-un-cours">
   <meta name="theme-color" content="#FBF6E9">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -14,7 +14,7 @@
   <meta property="og:site_name" content="Studoo">
   <meta property="og:locale" content="fr_FR">
   <meta property="og:title" content="Transcrire un cours enregistré en texte, gratuitement · Studoo">
-  <meta property="og:description" content="Enregistre ton cours au micro : Studoo le transcrit en texte avec « Professeur : » et « Élève : », puis efface l'audio. Gratuit, rangé dans ton Google Drive.">
+  <meta property="og:description" content="Enregistre ton cours au micro : Studoo le transcrit en texte, puis efface l'audio. Gratuit, rangé dans ton Google Drive.">
   <meta property="og:url" content="https://studoo-app.vercel.app/outils/transcrire-un-cours">
   <meta property="og:image" content="https://studoo-app.vercel.app/og-image.png">
   <meta property="og:image:alt" content="Logo Studoo : un post-it rose avec deux yeux, sur une page de cahier">
@@ -23,7 +23,7 @@
   <link rel="preload" href="/fonts/gochi-hand.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/boot.js"></script>
   <script type="module" src="/src/static.js"></script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Transcrire un cours enregistré en texte, gratuitement · Studoo","description":"Enregistre ton cours au micro : Studoo le transcrit en texte avec « Professeur : » et « Élève : », puis efface l'audio. Gratuit, rangé dans ton Google Drive.","url":"https://studoo-app.vercel.app/outils/transcrire-un-cours","inLanguage":"fr","dateModified":"2026-11-27","isPartOf":{"@type":"WebSite","name":"Studoo","url":"https://studoo-app.vercel.app/"},"publisher":{"@type":"Organization","name":"BastosDev","url":"https://studoo-app.vercel.app","logo":"https://studoo-app.vercel.app/icon-512.png"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Transcrire un cours enregistré en texte, gratuitement · Studoo","description":"Enregistre ton cours au micro : Studoo le transcrit en texte, puis efface l'audio. Gratuit, rangé dans ton Google Drive.","url":"https://studoo-app.vercel.app/outils/transcrire-un-cours","inLanguage":"fr","dateModified":"2026-11-27","isPartOf":{"@type":"WebSite","name":"Studoo","url":"https://studoo-app.vercel.app/"},"publisher":{"@type":"Organization","name":"BastosDev","url":"https://studoo-app.vercel.app","logo":"https://studoo-app.vercel.app/icon-512.png"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Studoo","item":"https://studoo-app.vercel.app/"},{"@type":"ListItem","position":2,"name":"Outils","item":"https://studoo-app.vercel.app/#outils"},{"@type":"ListItem","position":3,"name":"Transcrire un cours","item":"https://studoo-app.vercel.app/outils/transcrire-un-cours"}]}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"La transcription est-elle gratuite ?","acceptedAnswer":{"@type":"Answer","text":"Oui. Studoo est gratuit, sans abonnement ni publicité. Une limite quotidienne par élève protège le service."}},{"@type":"Question","name":"Mon audio est-il gardé ?","acceptedAnswer":{"@type":"Answer","text":"Non. Chaque morceau est transcrit puis effacé de la mémoire du serveur ; il n'est enregistré nulle part, ni chez Studoo, ni dans ton Drive."}},{"@type":"Question","name":"Le cours peut-il être dans une autre langue ?","acceptedAnswer":{"@type":"Answer","text":"Oui, la transcription suit la langue parlée."}}]}</script>
 </head>
@@ -36,8 +36,8 @@
   </header>
   <main id="contenu" class="page">
     <nav class="crumbs small" aria-label="Fil d'Ariane"><a href="/">Studoo</a> › <a href="/#outils">Outils</a> › <span aria-current="page">Transcrire un cours</span></nav>
-    <h1>Transcrire un cours <span class="hl">en texte</span>, avec qui parle</h1>
-    <p class="lead">Le micro de ton téléphone ou de ton ordinateur enregistre le cours. Toutes les 5 minutes, le morceau est envoyé à Azure AI Speech, qui le transcrit en reconnaissant les différentes voix. Studoo écrit qui parle (« Professeur : », « Élève : »), range la transcription dans ton Google Drive, puis efface l'audio.</p>
+    <h1>Transcrire un cours <span class="hl">en texte</span>, gratuitement</h1>
+    <p class="lead">Le micro de ton téléphone ou de ton ordinateur enregistre le cours. Toutes les 5 minutes, le morceau est transcrit par Whisper (chez Groq, ou sur le serveur de Studoo si Groq est saturé). Le texte ne précise pas qui parle. Studoo range la transcription dans ton Google Drive, puis efface l'audio.</p>
     <p><a class="btn primary" href="/">Essayer gratuitement avec Google</a></p>
     <h2>Comment ça marche</h2>
     <ol class="steps-list">

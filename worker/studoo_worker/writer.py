@@ -1,91 +1,34 @@
-"""Écriture des scripts (podcasts, vidéos, fiches) par une IA, au format JSON demandé.
+"""Écriture des textes (scripts, fiches, exercices) et lecture des photos par une IA, au format JSON demandé.
 
-Ordre d'essai :
-0. SEULEMENT si l'élève a choisi Gemini pour ce type de génération (Réglages) : Gemini avec SA clé ;
-1. Azure OpenAI (GPT-4.1 mini, crédit Azure for Students) et/ou Groq, selon les clés présentes → quelques secondes ;
-2. le modèle open source local du serveur (Qwen3-4B) : marche toujours, mais ≈ 1 h pour 10 min de podcast.
-Sans ce choix explicite, aucune donnée ne part chez Google.
+1. SEULEMENT si l'élève a choisi Gemini pour ce type de génération (Réglages) : Gemini avec SA clé ;
+2. sinon, ou si Gemini échoue : les IA gratuites, par le serveur LiteLLM (studoo.services.litellm).
+IA saturées ou injoignables : AIError avec `retry_in` → la tâche attend dans la file (voir queue.postpone).
 Les journaux ne contiennent jamais le texte des cours ni les clés.
 """
-import json
+import asyncio
 import logging
-import time
 
 import httpx
 
+from studoo.services import litellm
+
 from . import settings
-from .llm import GROUNDING, LLM
 
 log = logging.getLogger(__name__)
+PATIENCE = 90  # secondes : laisse repartir le quota « par minute » avant de remettre la tâche en file
+
+GROUNDING = (
+    "Tu es un professeur bienveillant qui écrit en français. Règle absolue : tu utilises UNIQUEMENT "
+    "les informations des documents de cours fournis. Tu n'ajoutes aucun fait, date, exemple ou chiffre "
+    "absent des documents. Si une information manque, tu ne l'inventes pas."
+)
 
 
 class WriterError(RuntimeError):
     pass
 
 
-def _retry_after(res: httpx.Response, default: float) -> float:
-    try:
-        return min(60.0, float(res.headers.get("retry-after", default)))
-    except ValueError:
-        return default
-
-
-def _providers(images: bool = False) -> list[dict]:
-    """Services compatibles avec l'API « chat/completions » d'OpenAI, dans l'ordre d'essai.
-
-    Avec des photos, seuls ceux qui savent lire une image (GPT-4.1 mini) sont proposés.
-    """
-    found = []
-    if settings.AZURE_OPENAI_KEY and settings.AZURE_OPENAI_URL:
-        found.append({"name": "Azure OpenAI", "url": settings.AZURE_OPENAI_URL, "model": settings.AZURE_OPENAI_MODEL,
-                      "headers": {"api-key": settings.AZURE_OPENAI_KEY}})
-    if settings.GROQ_API_KEY and not images:  # gpt-oss ne lit pas les images
-        found.append({"name": "Groq", "url": settings.GROQ_URL, "model": settings.GROQ_MODEL,
-                      "headers": {"Authorization": f"Bearer {settings.GROQ_API_KEY}"}})
-    return found
-
-
-def _user_content(prompt: str, images: list[str] | None):
-    if not images:
-        return prompt
-    return [{"type": "text", "text": prompt}] + [
-        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img}", "detail": "high"}} for img in images]
-
-
-def _chat(provider: dict, prompt: str, schema: dict, max_tokens: int, temperature: float,
-          images: list[str] | None = None) -> dict:
-    name = provider["name"]
-    body = {
-        "model": provider["model"], "temperature": temperature, "max_completion_tokens": max_tokens,
-        "messages": [{"role": "system", "content": GROUNDING}, {"role": "user", "content": _user_content(prompt, images)}],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "reponse", "schema": schema, "strict": False}},
-    }
-    if provider["model"].startswith("openai/gpt-oss"):
-        body["reasoning_effort"] = "low"  # le modèle réfléchit peu : plus rapide, et assez pour un script
-    started = time.monotonic()
-    with httpx.Client(timeout=240) as client:
-        for attempt in range(4):
-            res = client.post(provider["url"], json=body, headers=provider["headers"])
-            if res.status_code == 429 and attempt < 3:  # quota par minute : on attend un peu
-                time.sleep(_retry_after(res, 10))
-                continue
-            if res.status_code == 400 and body["response_format"]["type"] == "json_schema":
-                # Réponse hors format (Groq) ou schéma refusé : on redemande un JSON libre, le schéma étant rappelé dans la consigne.
-                body["response_format"] = {"type": "json_object"}
-                body["messages"][-1]["content"] = _user_content(
-                    prompt + "\n\nRéponds uniquement par un objet JSON conforme à ce schéma :\n"
-                    + json.dumps(schema, ensure_ascii=False), images)
-                continue
-            res.raise_for_status()
-            data = res.json()
-            usage = data.get("usage") or {}
-            log.info("%s : %s jetons lus, %s écrits, %.1f s", name, usage.get("prompt_tokens"),
-                     usage.get("completion_tokens"), time.monotonic() - started)
-            return json.loads(data["choices"][0]["message"]["content"])
-    raise WriterError(f"{name} : trop de demandes en ce moment.")
-
-
-def _gemini(key: str, prompt: str, schema: dict, max_tokens: int, temperature: float,
+def gemini(key: str, prompt: str, schema: dict, max_tokens: int, temperature: float,
             images: list[str] | None = None) -> dict:
     url = f"{settings.GEMINI_URL}/{settings.GEMINI_TEXT_MODEL}:generateContent"
     parts = [{"text": prompt}] + [{"inlineData": {"mimeType": "image/jpeg", "data": img}} for img in images or []]
@@ -100,7 +43,10 @@ def _gemini(key: str, prompt: str, schema: dict, max_tokens: int, temperature: f
     res.raise_for_status()
     parts = res.json()["candidates"][0]["content"]["parts"]
     log.info("Gemini (clé de l'élève) : réponse reçue")
-    return json.loads("".join(p.get("text", "") for p in parts))
+    value, why = litellm.parse("".join(p.get("text", "") for p in parts), schema)
+    if value is None:
+        raise WriterError(f"Réponse de Gemini inutilisable : {why}")
+    return value
 
 
 def _why(exc: Exception) -> str:
@@ -109,24 +55,14 @@ def _why(exc: Exception) -> str:
     return type(exc).__name__
 
 
-def write(prompt: str, schema: dict, *, gemini_key: str = "", max_tokens: int = 8000, temperature: float = 0.6,
-          images: list[str] | None = None) -> dict:
-    """Renvoie le JSON écrit par la première IA disponible.
-
-    `images` (photos JPEG en base64) : seulement les IA qui lisent les images ; sinon WriterError (pas de modèle local).
-    """
+def write(prompt: str, schema: dict, *, gemini_key: str = "", max_tokens: int = 3000, temperature: float = 0.6,
+          images: list[str] | None = None, name: str = "", patience: float = PATIENCE, simple: str = "") -> dict:
+    """Renvoie le JSON écrit par l'IA. `images` : photos en base64. `name` : nom de l'élève, retiré du texte envoyé.
+    `simple` : consigne plus courte pour les nouveaux essais, si la réponse est hors format."""
     if gemini_key:  # choix explicite de l'élève
         try:
-            return _gemini(gemini_key, prompt, schema, max_tokens, temperature, images)
+            return gemini(gemini_key, prompt, schema, max_tokens, temperature, images)
         except Exception as exc:  # noqa: BLE001
-            log.warning("Gemini (clé de l'élève) indisponible (%s) : outils de Studoo", _why(exc))
-    for provider in _providers(images=bool(images)):
-        try:
-            return _chat(provider, prompt, schema, max_tokens, temperature, images)
-        except Exception as exc:  # noqa: BLE001 - on passe au suivant
-            log.warning("%s indisponible (%s) : secours", provider["name"], _why(exc))
-    if images:
-        raise WriterError("Aucune IA capable de lire les photos n'est disponible.")
-    log.warning("Écriture par le modèle local du serveur (lent)")
-    with LLM() as llm:
-        return llm.json(prompt, schema, max_tokens=min(max_tokens, 6000), temperature=temperature)
+            log.warning("Gemini (clé de l'élève) indisponible (%s) : IA de Studoo", _why(exc))
+    return asyncio.run(litellm.chat_json(prompt, schema, system=GROUNDING, images=images, max_tokens=max_tokens,
+                                         temperature=temperature, patience=patience, names=[name], simple=simple))

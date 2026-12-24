@@ -41,19 +41,22 @@ def font(kind: str, size: int):
     return ImageFont.truetype(str(path), size)
 
 
-# Tous les morceaux de voix sont en MP3 24 kHz mono 96 kbit/s constant (comme Azure) :
+# Tous les morceaux de voix sont en MP3 24 kHz mono 96 kbit/s constant :
 # on peut les mettre bout à bout sans réencoder, et la durée se déduit de la taille.
-# Sans en-tête (Xing/ID3) : seulement des trames de son, comme Azure, pour que taille ÷ débit = durée exacte.
+# Sans en-tête (Xing/ID3) : seulement des trames de son, pour que taille ÷ débit = durée exacte.
 MP3_ARGS = ["-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "96k", "-write_xing", "0", "-id3v2_version", "0"]
 MP3_BYTES_PER_SECOND = 96_000 / 8
 
 
-def mp3(audio) -> bytes:
+LIMITER = "volume=2,alimiter=limit=0.84:level=false"  # le son arrive à moitié volume : ses pointes tiennent dans le WAV
+
+
+def mp3(audio, *filters: str) -> bytes:
     """Son (float32 24 kHz) → MP3 96 kbit/s."""
     with tempfile.TemporaryDirectory() as tmp:  # dossier temporaire supprimé automatiquement
         wav, out = Path(tmp) / "in.wav", Path(tmp) / "out.mp3"
         wav.write_bytes(to_wav_bytes(audio))
-        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(wav), *MP3_ARGS, str(out)], check=True)
+        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(wav), *(["-af", ",".join(filters)] if filters else []), *MP3_ARGS, str(out)], check=True)
         return out.read_bytes()
 
 

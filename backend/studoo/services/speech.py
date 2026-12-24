@@ -1,82 +1,114 @@
-"""Transcription des cours par Azure AI Speech (« fast transcription », offre gratuite F0 : 5 h d'audio par mois).
+"""Transcription des cours, gratuite.
 
-Pourquoi : la transcription passait par Gemini, mais le site en ligne n'avait pas de clé Gemini → chaque tranche
-échouait. Azure AI Speech (service « studoo-voix », Italie) comprend le français, reconnaît les différentes voix
-(diarisation) et accepte les formats des navigateurs : WebM/Opus (Chrome), MP4/AAC (Safari), Ogg/Opus (Firefox).
-Testé le 26/11/2026 : 15 s de dialogue en ≈ 1,3 s, texte exact, 2 voix séparées.
+1. Groq Whisper, par LiteLLM (modèle logique « studoo-transcription ») : quelques secondes par tranche de 5 min,
+   mais ≈ 2 h de son par jour pour tout le site (offre gratuite) ;
+2. secours : Whisper « small » sur le processeur du serveur de tâches (STUDOO_WHISPER_URL) : rien ne sort du serveur.
 
+Whisper écrit les paroles mais ne sait PAS qui parle : `speaker` reste vide, on n'invente pas de « Professeur ».
 L'audio est envoyé en mémoire puis oublié : rien n'est écrit sur disque ni conservé.
 """
-import asyncio
-import json
+import hashlib
+import hmac
 import logging
+import re
 
 import httpx
-from fastapi import HTTPException
+
+from ..config import get_settings
+from . import litellm
+from .litellm import AIError
 
 log = logging.getLogger("studoo.speech")
-API_VERSION = "2024-11-15"
-ROLES = ["Professeur", "Élève", "Élève 2", "Élève 3"]
+
+# Le nom du fichier doit porter la bonne extension : Groq s'en sert pour reconnaître le format.
+EXTENSIONS = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/mpeg": "mp3", "audio/wav": "wav"}
+PARAGRAPH_CHARS = 600
+# Phrases que Whisper « entend » dans un silence (génériques de sous-titres appris pendant son entraînement).
+GHOSTS = re.compile(r"sous-titr\w* (réalisés|par|fr)|amara\.org|merci d'avoir regardé|abonnez-vous", re.I)
+
+BAD_AUDIO = "Le son envoyé est illisible (enregistrement vide, trop court ou format non reconnu)."
+SATURATED = "La transcription gratuite est saturée"
 
 
-def _error(status: int, code: str, message: str) -> HTTPException:
-    return HTTPException(status, detail={"code": code, "message": message})
+def whisper_token(job_secret: str) -> str:
+    """Mot de passe entre l'API et le Whisper local, dérivé de JOB_SECRET (déjà partagé) : pas de secret de plus."""
+    return hmac.new(job_secret.encode(), b"studoo-whisper", hashlib.sha256).hexdigest()
 
 
-def to_segments(phrases: list[dict]) -> list[dict]:
-    """Phrases Azure (voix 1, 2…) → segments « Professeur / Élève » ; phrases consécutives d'une même voix regroupées.
-
-    Le rôle est déduit du temps de parole : la voix qui parle le plus est le professeur.
-    """
-    talk: dict[int, int] = {}
-    for p in phrases:
-        talk[p.get("speaker", 0)] = talk.get(p.get("speaker", 0), 0) + int(p.get("durationMilliseconds") or len(p.get("text", "")))
-    order = sorted(talk, key=lambda s: -talk[s])
-    role = {s: ROLES[min(i, len(ROLES) - 1)] for i, s in enumerate(order)}
-    segments: list[dict] = []
-    for p in sorted(phrases, key=lambda x: x.get("offsetMilliseconds", 0)):
-        text = (p.get("text") or "").strip()
-        if not text:
+def to_segments(parts: list[dict]) -> list[dict]:
+    """Phrases de Whisper → paragraphes lisibles, sans les phrases inventées pendant les silences."""
+    out, last_end = [], 0.0
+    for p in parts:
+        text = str(p.get("text") or "").strip()
+        silent = float(p.get("no_speech_prob") or 0) > 0.6 and float(p.get("avg_logprob") or 0) < -0.7
+        if not text or silent or (GHOSTS.search(text) and len(text) < 90):
             continue
-        who = role.get(p.get("speaker", 0), "Intervenant")
-        if segments and segments[-1]["speaker"] == who:
-            segments[-1]["text"] += " " + text
+        start = float(p.get("start") or 0)
+        if out and start - last_end < 2 and len(out[-1]["text"]) < PARAGRAPH_CHARS:
+            out[-1]["text"] += " " + text
         else:
-            segments.append({"speaker": who, "text": text})
-    return segments
+            out.append({"speaker": "", "text": text})
+        last_end = float(p.get("end") or start)
+    return out
 
 
-async def transcribe(audio: bytes, mime: str, *, key: str, region: str, locale: str = "fr-FR") -> dict:
-    """Renvoie {"language", "segments", "duration"} ; lève une HTTPException au message clair sinon."""
-    url = f"https://{region}.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version={API_VERSION}"
-    definition = {"locales": [locale], "diarization": {"enabled": True, "maxSpeakers": 4}, "profanityFilterMode": "None"}
-    async with httpx.AsyncClient(timeout=90) as client:
-        for attempt in range(4):
-            try:
-                res = await client.post(url, headers={"Ocp-Apim-Subscription-Key": key}, files={
-                    "audio": ("audio", audio, mime), "definition": (None, json.dumps(definition), "application/json")})
-            except httpx.HTTPError:
-                if attempt < 3:
-                    await asyncio.sleep(2)
-                    continue
-                raise _error(502, "stt_unreachable", "Le service de transcription ne répond pas. Réessaie dans un instant.") from None
-            if res.status_code == 429 and attempt < 3:  # offre gratuite : peu de demandes à la fois
-                try:
-                    wait = float(res.headers.get("retry-after", 0)) or 3 * (attempt + 1)
-                except ValueError:
-                    wait = 3 * (attempt + 1)
-                await asyncio.sleep(min(wait, 10))
-                continue
-            break
+def _result(data: dict) -> dict:
+    parts = data.get("segments")
+    if parts is None:  # réponse sans découpage : tout le texte d'un bloc
+        parts = [{"text": data.get("text")}]
+    duration = data.get("duration") or max((float(p.get("end") or 0) for p in parts), default=0)
+    return {"language": "fr", "segments": to_segments(parts), "duration": float(duration)}
+
+
+async def _groq(audio: bytes, mime: str, backup: bool) -> dict:
+    s = get_settings()
+    # Avec un secours : un seul essai court si LiteLLM se tait, pour finir avant les 5 min où le navigateur abandonne.
+    limits = {"patience": 8, "timeout": 45, "network_tries": 1} if backup else {"patience": 20}
+    res = await litellm.post("/audio/transcriptions", what=SATURATED, **limits,
+                             files={"file": (f"cours.{EXTENSIONS[mime]}", audio, mime)},
+                             data={"model": s.studoo_transcription_model, "language": "fr", "temperature": "0",
+                                   "response_format": "verbose_json"})
+    if res.status_code != 200:
+        log.warning("Transcription refusée : HTTP %s", res.status_code)  # jamais le contenu
+        raise AIError("bad_audio", BAD_AUDIO, 422)
+    try:
+        return _result(res.json())
+    except (AttributeError, TypeError, ValueError):
+        raise AIError("stt_error", "Réponse de la transcription illisible. Réessaie.", 502, 5) from None
+
+
+async def _local(audio: bytes, mime: str) -> dict:
+    s = get_settings()
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(280, connect=5)) as client:
+            res = await client.post(s.studoo_whisper_url.rstrip("/") + "/transcribe", content=audio, headers={
+                "Authorization": f"Bearer {whisper_token(s.job_secret)}", "Content-Type": mime})
+    except httpx.HTTPError as exc:
+        log.warning("Whisper local injoignable (%s)", type(exc).__name__)
+        raise AIError("stt_unreachable", "Le service de transcription ne répond pas. Réessaie dans un instant.", 502, 30) from None
     if res.status_code == 200:
-        data = res.json()
-        duration = (data.get("durationMilliseconds") or 0) / 1000
-        return {"language": locale[:2], "segments": to_segments(data.get("phrases") or []), "duration": duration}
-    log.warning("Transcription Azure : HTTP %s", res.status_code)  # jamais le contenu
-    if res.status_code == 429:
-        raise _error(429, "stt_busy", "Le service de transcription est très demandé en ce moment : réessaie dans une minute.")
-    if res.status_code in (401, 403):
-        raise _error(503, "stt_unconfigured", "Le service de transcription du site est mal configuré (clé refusée).")
-    if res.status_code in (400, 415, 422):
-        raise _error(422, "bad_audio", "Le son envoyé est illisible (enregistrement vide, trop court ou format non reconnu).")
-    raise _error(502, "stt_error", "Le service de transcription a rencontré une erreur. Réessaie.")
+        return _result(res.json())
+    log.warning("Whisper local : HTTP %s", res.status_code)
+    if res.status_code == 503:  # une seule transcription à la fois sur le processeur
+        raise litellm.saturated(litellm.retry_after(res) or 60, SATURATED)
+    if res.status_code == 422:
+        raise AIError("bad_audio", BAD_AUDIO, 422)
+    raise AIError("stt_error", "Le service de transcription a rencontré une erreur. Réessaie.", 502, 30)
+
+
+async def transcribe(audio: bytes, mime: str) -> dict:
+    """Renvoie {"language", "segments", "duration"} ; lève une AIError au message clair sinon."""
+    backup = bool(get_settings().studoo_whisper_url)
+    try:
+        if mime not in EXTENSIONS:  # AAC brut : Groq ne le lit pas, le Whisper local oui
+            raise AIError("bad_audio", BAD_AUDIO, 422)
+        return await _groq(audio, mime, backup)
+    except AIError as exc:
+        if backup:
+            log.info("Transcription : passage au Whisper local (%s)", exc.code)
+            return await _local(audio, mime)
+        if exc.code == "ai_unconfigured":
+            raise AIError("stt_unconfigured", "La transcription n'est pas encore configurée sur ce site.", 503) from None
+        if exc.code == "ai_unreachable":
+            raise AIError("stt_unreachable", "Le service de transcription ne répond pas. Réessaie dans un instant.", 502, 30) from None
+        raise

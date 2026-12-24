@@ -124,5 +124,5 @@ export function renderCorrection(doc, { tree = [] } = {}) {
       }))) : null,
     h("footer", { class: "f-foot" }, doc.read_by === "lecteur local"
       ? "Copie lue par le lecteur automatique de Studoo puis corrigée par l'IA : vérifie les réponses mal lues."
-      : "Copie lue et corrigée par l'IA (GPT-4.1 mini) : si une réponse a été mal lue, fie-toi au corrigé de la feuille."));
+      : "Copie lue et corrigée par une IA : si une réponse a été mal lue, fie-toi au corrigé de la feuille."));
 }

@@ -7,6 +7,7 @@ export class ApiError extends Error {
     this.status = status;
     this.code = detail?.code || "error";
     this.errors = detail?.errors || [];
+    this.retryIn = detail?.retry_in || 0; // secondes avant de réessayer, si le serveur les connaît
   }
 }
 

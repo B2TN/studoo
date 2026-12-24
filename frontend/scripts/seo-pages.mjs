@@ -11,9 +11,9 @@ export const TOOLS = [
   {
     slug: "transcrire-un-cours", color: "pink", short: "Transcrire un cours",
     title: "Transcrire un cours enregistré en texte, gratuitement · Studoo",
-    h1: ["Transcrire un cours ", "en texte", ", avec qui parle"],
-    description: "Enregistre ton cours au micro : Studoo le transcrit en texte avec « Professeur : » et « Élève : », puis efface l'audio. Gratuit, rangé dans ton Google Drive.",
-    intro: "Le micro de ton téléphone ou de ton ordinateur enregistre le cours. Toutes les 5 minutes, le morceau est envoyé à Azure AI Speech, qui le transcrit en reconnaissant les différentes voix. Studoo écrit qui parle (« Professeur : », « Élève : »), range la transcription dans ton Google Drive, puis efface l'audio.",
+    h1: ["Transcrire un cours ", "en texte", ", gratuitement"],
+    description: "Enregistre ton cours au micro : Studoo le transcrit en texte, puis efface l'audio. Gratuit, rangé dans ton Google Drive.",
+    intro: "Le micro de ton téléphone ou de ton ordinateur enregistre le cours. Toutes les 5 minutes, le morceau est transcrit par Whisper (chez Groq, ou sur le serveur de Studoo si Groq est saturé). Le texte ne précise pas qui parle. Studoo range la transcription dans ton Google Drive, puis efface l'audio.",
     steps: ["Accepte l'engagement (accord du professeur et des personnes enregistrées).", "Appuie sur le micro au début du cours ; le texte apparaît au fil de l'eau.",
       "À la fin, Studoo devine le cours et le chapitre (grâce à ton emploi du temps) et propose un titre.", "La transcription est rangée dans le dossier « Studoo » de ton Drive."],
     limits: ["Il faut l'accord du professeur et des personnes enregistrées (article 226-1 du Code pénal).", "Aucun fichier audio n'est conservé, même si la transcription échoue.",
@@ -29,7 +29,7 @@ export const TOOLS = [
     description: "Choisis tes cours (transcriptions, PDF, photos) : Studoo crée une fiche de révision dessinée à la main avec définitions, formules, pièges et mini-quiz. Uniquement à partir de ton contenu.",
     intro: "Studoo lit les documents que tu choisis et en tire une fiche claire : sections colorées, définitions surlignées, formules encadrées, pièges à éviter, astuces et un mini-quiz. L'IA a une règle absolue : n'utiliser que ce qui est écrit dans tes cours, sans rien inventer.",
     steps: ["Ouvre « Créer une fiche » et coche les cours à utiliser.", "Choisis où ranger la fiche (cours, chapitre).", "La fiche s'affiche en quelques secondes ; exporte-la en PDF si tu veux l'imprimer."],
-    limits: ["Une IA peut se tromper : vérifie la fiche avec ton cours.", "L'IA du site tourne sur Microsoft Azure ; rien n'est envoyé à Google Gemini, sauf si tu choisis d'utiliser ta propre clé."],
+    limits: ["Une IA peut se tromper : vérifie la fiche avec ton cours.", "Le texte de tes cours est envoyé à une IA gratuite (Groq, sinon Cloudflare ou OpenRouter), sans ton compte ni ton e-mail ; rien n'est envoyé à Google Gemini, sauf si tu choisis d'utiliser ta propre clé."],
     faq: [["La fiche peut-elle contenir des erreurs ?", "Oui, comme tout contenu généré par une IA. Elle n'utilise que tes documents, mais relis-la avec ton cours."],
       ["Puis-je l'imprimer ?", "Oui : chaque fiche s'exporte en PDF."], ["Où est-elle enregistrée ?", "Dans ton Google Drive, dossier « Studoo », dans le cours et le chapitre choisis."]],
   },
@@ -37,18 +37,18 @@ export const TOOLS = [
     slug: "podcast-de-revision", color: "blue", short: "Podcast de révision",
     title: "Transformer ses cours en podcast de révision · Studoo",
     h1: ["Transforme tes cours en ", "podcast", " de révision"],
-    description: "Studoo transforme tes cours en podcast de 10, 20 ou 30 minutes : deux voix (Vivienne et Henri) t'expliquent ton chapitre comme une émission de radio. À écouter dans le bus ou au sport.",
-    intro: "Le serveur de Studoo écrit un dialogue à deux voix uniquement à partir des cours choisis, puis le fait lire par des voix de synthèse (Vivienne et Henri) au rythme d'une émission de radio. Tu peux fermer la page : le podcast arrive dans ton Drive et Studoo te prévient.",
+    description: "Studoo transforme tes cours en podcast de 10, 20 ou 30 minutes : deux voix t'expliquent ton chapitre comme une émission de radio. À écouter dans le bus ou au sport.",
+    intro: "Le serveur de Studoo écrit un dialogue à deux voix uniquement à partir des cours choisis, puis le fait lire par deux voix de synthèse au rythme d'une émission de radio. Tu peux fermer la page : le podcast arrive dans ton Drive et Studoo te prévient.",
     steps: ["Ouvre « Faire un podcast » et coche tes cours.", "Choisis la durée : 10, 20 ou 30 minutes.", "Ferme la page si tu veux : le MP3 arrive dans ton Drive."],
     limits: ["Les voix sont des voix de synthèse générées par une IA, pas des voix humaines.", "Nombre de générations par jour limité (voir la page Données personnelles)."],
-    faq: [["Combien de temps faut-il attendre ?", "Le temps estimé s'affiche au lancement ; en général quelques minutes."], ["Le podcast invente-t-il des choses ?", "Le script n'utilise que tes cours ; relis tout de même ton cours en cas de doute."]],
+    faq: [["Combien de temps faut-il attendre ?", "Le temps estimé s'affiche au lancement ; compte environ 10 à 20 minutes pour un podcast de 10 minutes. Tu peux fermer la page."], ["Le podcast invente-t-il des choses ?", "Le script n'utilise que tes cours ; relis tout de même ton cours en cas de doute."]],
   },
   {
     slug: "video-de-revision", color: "orange", short: "Vidéo explicative",
     title: "Créer une vidéo explicative de révision à partir de ses cours · Studoo",
     h1: ["Une ", "vidéo explicative", " de ton chapitre"],
     description: "Studoo crée une vidéo de révision animée et commentée à partir de tes cours : format TikTok (2 min), YouTube (10 min) ou long (30 min), exportable en MP4.",
-    intro: "Studoo prépare un diaporama dessiné à la main, commenté par une voix de synthèse (Vivienne), avec sous-titres. La vidéo est animée directement dans ton navigateur et peut être exportée en MP4.",
+    intro: "Studoo prépare un diaporama dessiné à la main, commenté par une voix de synthèse, avec sous-titres. La vidéo est animée directement dans ton navigateur et peut être exportée en MP4.",
     steps: ["Ouvre « Faire une vidéo » et coche tes cours.", "Choisis le format : court, moyen ou long.", "Regarde la vidéo dans Studoo ou exporte-la en MP4."],
     limits: ["L'export MP4 est plus lent sur téléphone que sur ordinateur.", "Voix de synthèse générée par une IA."],
     faq: [["Puis-je la partager ?", "Les cours sont des œuvres protégées : les contenus créés sont réservés à ton usage personnel."]],
@@ -80,7 +80,7 @@ export const TOOLS = [
 export const FAQ = [
   ["Studoo est-il gratuit ?", "Oui, entièrement : pas d'abonnement, pas de publicité, pas de revente de données. Des limites quotidiennes par élève protègent le service (détail dans la page Données personnelles)."],
   ["Où sont stockés mes cours ?", "Dans ton propre Google Drive, dossier « Studoo ». Studoo ne voit que les fichiers qu'il a créés, jamais le reste de ton Drive."],
-  ["Quelle IA utilise Studoo ?", "Les outils de Studoo sur Microsoft Azure (Azure AI Speech pour la transcription et les voix, Azure OpenAI GPT-4.1 mini pour l'écriture) et un modèle open source sur son propre serveur pour lire les photos. Google Gemini n'est utilisé que si tu choisis d'ajouter ta propre clé."],
+  ["Quelle IA utilise Studoo ?", "Des IA gratuites (Groq, puis Cloudflare et OpenRouter en secours) pour transcrire, écrire et lire les photos, et des modèles open source sur le serveur de Studoo pour les voix et les secours. Google Gemini n'est utilisé que si tu choisis d'ajouter ta propre clé."],
   ["Faut-il créer un compte ?", "Non : on se connecte avec son compte Google, qui sert aussi au stockage dans le Drive."],
   ["Pour qui est Studoo ?", "Pour les lycéens et les étudiants qui veulent réviser à partir de leurs propres cours."],
 ];
@@ -187,7 +187,7 @@ export function llms() {
 - Adresse : ${SITE}/
 - Prix : gratuit, sans abonnement ni publicité ; limites quotidiennes par élève (détail à jour : ${SITE}/rgpd#limites).
 - Connexion : compte Google (le stockage se fait dans le Google Drive de l'élève, autorisation « drive.file » : Studoo ne voit que ses propres fichiers).
-- IA : Microsoft Azure (Azure AI Speech pour la transcription et les voix, Azure OpenAI GPT-4.1 mini pour l'écriture) et un modèle open source (Qwen3-VL) sur le serveur de Studoo pour lire les photos. Google Gemini seulement avec la clé personnelle d'un élève qui le choisit.
+- IA : offres gratuites de Groq (transcription, écriture, lecture des photos), Cloudflare et OpenRouter (secours pour l'écriture) ; sur le serveur de Studoo : voix Pocket TTS (Kokoro et Piper en secours), Whisper et Qwen3-VL en secours. Google Gemini seulement avec la clé personnelle d'un élève qui le choisit.
 - Langue : français.
 - Éditeur : BastosDev (projet étudiant, code source public : https://github.com/B2TN/studoo).
 

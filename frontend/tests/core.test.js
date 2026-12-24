@@ -67,6 +67,11 @@ describe("format", () => {
     expect(md).toContain("**Professeur :** Bonjour. On commence.");
     expect(md).toContain("**Élève :** Oui !");
   });
+  it("sans intervenant connu, n'en invente pas", () => {
+    const md = transcriptToMarkdown("Titre", [{ speaker: "", text: "Un." }, { speaker: "", text: "Deux." }]);
+    expect(md).toContain("Un.\n\nDeux.");
+    expect(md).not.toContain("**");
+  });
   it("affiche les durées", () => {
     expect(duration(65)).toBe("1:05");
     expect(duration(3725)).toBe("1:02:05");
