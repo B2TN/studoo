@@ -109,7 +109,7 @@ def test_transcription_with_gemini_only_when_chosen(logged, real_ai, monkeypatch
 def test_no_site_ai_configured_is_said_clearly(logged, monkeypatch):
     monkeypatch.setenv("AI_FAKE", "0")
     monkeypatch.setenv("LITELLM_API_KEY", "")
-    monkeypatch.setenv("APP_URL", "https://studoo-app.vercel.app")
+    monkeypatch.setenv("APP_URL", "https://studoo.bastos.work")
     from studoo.config import get_settings
     get_settings.cache_clear()
     from studoo.services import ai

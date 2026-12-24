@@ -7,7 +7,7 @@ def test_settings_load_online_without_session_secret(monkeypatch):
     from studoo.config import get_settings
 
     assert os.environ["SESSION_SECRET"]  # posé par studoo_worker/__init__.py
-    monkeypatch.setenv("APP_URL", "https://studoo.vercel.app")
+    monkeypatch.setenv("APP_URL", "https://studoo.bastos.work")
     get_settings.cache_clear()
     try:
         assert not get_settings().is_local

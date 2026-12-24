@@ -16,7 +16,7 @@ afterEach(() => vi.useRealTimers());
 describe("reconnaître l'erreur", () => {
   it("messages des navigateurs (Chrome, Firefox, Safari) et préchargement CSS", () => {
     for (const msg of [
-      "Failed to fetch dynamically imported module: https://studoo-app.vercel.app/assets/admin-M9QLww8X.js",
+      "Failed to fetch dynamically imported module: https://studoo.bastos.work/assets/admin-M9QLww8X.js",
       "error loading dynamically imported module",
       "Importing a module script failed.",
       "Unable to preload CSS for /assets/app-1a2b3c.css",

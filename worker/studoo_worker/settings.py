@@ -6,14 +6,14 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./studoo-dev.db")
 JOB_SECRET = os.environ.get("JOB_SECRET", "dev-job-secret-change-me-dev-job-secret")
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
-APP_URL = os.environ.get("APP_URL", "https://studoo-app.vercel.app").rstrip("/")
+APP_URL = os.environ.get("APP_URL", "https://studoo.bastos.work").rstrip("/")
 
 # Suivi des erreurs (Sentry, facultatif) : même règle que l'API, rien de personnel n'est envoyé.
 SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
 
 # Notifications
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")  # format PEM ou base64url
-VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "https://studoo-app.vercel.app/contact")
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "https://studoo.bastos.work/contact")
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")  # e-mail de secours (facultatif)
 MAIL_FROM = os.environ.get("MAIL_FROM", "")
 

@@ -2,20 +2,20 @@
 
 > Studoo est un site gratuit d'aide à la révision pour lycéens et étudiants francophones : il transcrit les cours enregistrés au micro, numérise les feuilles, range tout dans le Google Drive de l'élève, et crée des fiches de révision, des podcasts, des vidéos et des feuilles d'exercices UNIQUEMENT à partir des propres cours de l'élève.
 
-- Adresse : https://studoo-app.vercel.app/
-- Prix : gratuit, sans abonnement ni publicité ; limites quotidiennes par élève (détail à jour : https://studoo-app.vercel.app/rgpd#limites).
+- Adresse : https://studoo.bastos.work/
+- Prix : gratuit, sans abonnement ni publicité ; limites quotidiennes par élève (détail à jour : https://studoo.bastos.work/rgpd#limites).
 - Connexion : compte Google (le stockage se fait dans le Google Drive de l'élève, autorisation « drive.file » : Studoo ne voit que ses propres fichiers).
 - IA : offres gratuites de Groq (transcription, écriture, lecture des photos), Cloudflare et OpenRouter (secours pour l'écriture) ; sur le serveur de Studoo : voix Pocket TTS (Kokoro et Piper en secours), Whisper et Qwen3-VL en secours. Google Gemini seulement avec la clé personnelle d'un élève qui le choisit.
 - Langue : français.
 - Éditeur : BastosDev (projet étudiant, code source public : https://github.com/B2TN/studoo).
 
 ## Outils
-- [Transcrire un cours](https://studoo-app.vercel.app/outils/transcrire-un-cours) : Enregistre ton cours au micro : Studoo le transcrit en texte, puis efface l'audio. Gratuit, rangé dans ton Google Drive.
-- [Fiche de révision automatique](https://studoo-app.vercel.app/outils/fiche-de-revision-automatique) : Choisis tes cours (transcriptions, PDF, photos) : Studoo crée une fiche de révision dessinée à la main avec définitions, formules, pièges et mini-quiz. Uniquement à partir de ton contenu.
-- [Podcast de révision](https://studoo-app.vercel.app/outils/podcast-de-revision) : Studoo transforme tes cours en podcast de 10, 20 ou 30 minutes : deux voix t'expliquent ton chapitre comme une émission de radio. À écouter dans le bus ou au sport.
-- [Vidéo explicative](https://studoo-app.vercel.app/outils/video-de-revision) : Studoo crée une vidéo de révision animée et commentée à partir de tes cours : format TikTok (2 min), YouTube (10 min) ou long (30 min), exportable en MP4.
-- [Exercices et correction de copie](https://studoo-app.vercel.app/outils/exercices-et-correction) : Studoo crée des feuilles d'exercices (TD, TP, contrôle blanc, QCM) à partir de tes cours, puis corrige ta copie en photo : note sur 20, erreurs et notions à revoir.
-- [Emploi du temps](https://studoo-app.vercel.app/outils/emploi-du-temps) : Studoo récupère ton emploi du temps Pronote (lycée), ADE ou Celcat (université) avec un robot qui oublie ton mot de passe, et l'affiche aux vraies heures, semaine ou jour.
+- [Transcrire un cours](https://studoo.bastos.work/outils/transcrire-un-cours) : Enregistre ton cours au micro : Studoo le transcrit en texte, puis efface l'audio. Gratuit, rangé dans ton Google Drive.
+- [Fiche de révision automatique](https://studoo.bastos.work/outils/fiche-de-revision-automatique) : Choisis tes cours (transcriptions, PDF, photos) : Studoo crée une fiche de révision dessinée à la main avec définitions, formules, pièges et mini-quiz. Uniquement à partir de ton contenu.
+- [Podcast de révision](https://studoo.bastos.work/outils/podcast-de-revision) : Studoo transforme tes cours en podcast de 10, 20 ou 30 minutes : deux voix t'expliquent ton chapitre comme une émission de radio. À écouter dans le bus ou au sport.
+- [Vidéo explicative](https://studoo.bastos.work/outils/video-de-revision) : Studoo crée une vidéo de révision animée et commentée à partir de tes cours : format TikTok (2 min), YouTube (10 min) ou long (30 min), exportable en MP4.
+- [Exercices et correction de copie](https://studoo.bastos.work/outils/exercices-et-correction) : Studoo crée des feuilles d'exercices (TD, TP, contrôle blanc, QCM) à partir de tes cours, puis corrige ta copie en photo : note sur 20, erreurs et notions à revoir.
+- [Emploi du temps](https://studoo.bastos.work/outils/emploi-du-temps) : Studoo récupère ton emploi du temps Pronote (lycée), ADE ou Celcat (université) avec un robot qui oublie ton mot de passe, et l'affiche aux vraies heures, semaine ou jour.
 
 ## Limites honnêtes
 - Les contenus générés par une IA peuvent contenir des erreurs : à vérifier avec le cours et le professeur.
@@ -30,6 +30,6 @@
 - **Pour qui est Studoo ?** Pour les lycéens et les étudiants qui veulent réviser à partir de leurs propres cours.
 
 ## Pages utiles
-- [Données personnelles (RGPD)](https://studoo-app.vercel.app/rgpd)
-- [Conditions d'utilisation](https://studoo-app.vercel.app/cgu)
-- [Contact](https://studoo-app.vercel.app/contact)
+- [Données personnelles (RGPD)](https://studoo.bastos.work/rgpd)
+- [Conditions d'utilisation](https://studoo.bastos.work/cgu)
+- [Contact](https://studoo.bastos.work/contact)

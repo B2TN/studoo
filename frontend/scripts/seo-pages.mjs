@@ -4,8 +4,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const SITE = "https://studoo-app.vercel.app";
-export const UPDATED = "2026-11-27";
+export const SITE = "https://studoo.bastos.work";
+export const UPDATED = "2026-12-24";
 
 export const TOOLS = [
   {

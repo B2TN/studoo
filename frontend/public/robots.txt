@@ -43,4 +43,4 @@ User-agent: cohere-training-data-crawler
 User-agent: Diffbot
 Disallow: /
 
-Sitemap: https://studoo-app.vercel.app/sitemap.xml
+Sitemap: https://studoo.bastos.work/sitemap.xml

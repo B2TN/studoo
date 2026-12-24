@@ -55,7 +55,10 @@ describe("robots", () => {
     const group = (agent) => robots.split(/\n\n/).find((g) => g.includes(`User-agent: ${agent}\n`)) || "";
     for (const bot of ["OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"]) expect(group(bot)).toMatch(/Allow: \//);
     for (const bot of ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot"]) expect(group(bot)).toMatch(/Disallow: \/(\r?\n|$)/);
-    expect(robots).toContain("Sitemap: https://studoo-app.vercel.app/sitemap.xml");
+    expect(robots).toContain("Sitemap: https://studoo.bastos.work/sitemap.xml");
     expect(robots).toContain("Disallow: /api/");
+  });
+  it("aucune page ne cite l'ancienne adresse du site", () => {
+    for (const p of [...PAGES, "404.html", "public/robots.txt", "public/sitemap.xml", "public/llms.txt"]) expect(read(p), p).not.toContain("vercel.app");
   });
 });
